@@ -3005,7 +3005,11 @@ class TestTransactionExemptionCustomFields(UnitTestCase):
 				section = self._field(captured[doctype], "taxjar_exemption_section")
 				self.assertEqual(section["fieldtype"], "Section Break")
 				self.assertEqual(section["label"], "TaxJar Exemptions")
-				self.assertEqual(section["insert_after"], "net_total")
+				# Below the Tax Handling fields, which sit directly under Net
+				# Total and show only on an imported sale (issue #38).
+				self.assertEqual(section["insert_after"], "taxjar_tax_handling_platform")
+				handling = self._field(captured[doctype], "taxjar_tax_handling_section")
+				self.assertEqual(handling["insert_after"], "net_total")
 
 				checkbox = self._field(captured[doctype], "taxjar_transaction_exempt")
 				self.assertEqual(checkbox["insert_after"], "taxjar_exemption_section")
@@ -14544,7 +14548,11 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 		A draft gets the whole answer, not a boolean: it needs files_exports to
 		know what the submit will do about it."""
 		dispatcher = self._dispatcher_fn()
-		self.assertIn("if (frm.doc.docstatus !== 0) {", dispatcher)
+		# A draft filed elsewhere is settled as well: its address decides nothing.
+		self.assertIn(
+			"if (frm.doc.docstatus !== 0 || taxjar_integration.tax_handling(frm).filed_elsewhere) {",
+			dispatcher,
+		)
 		self.assertIn(
 			"const address = frm.doc.shipping_address_name || frm.doc.customer_address;",
 			dispatcher,
@@ -14790,7 +14798,8 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 		branch with nothing to add beyond the word itself; it carries the
 		recorded reason the document was kept out."""
 		fn = self._render_fn()
-		self.assertEqual(fn.count("info_text = "), 6)
+		# The seventh: a sale its integration says is filed elsewhere (issue #38).
+		self.assertEqual(fn.count("info_text = "), 7)
 		self.assertIn(
 			"info_text = taxjar_integration.exclusion_reason_text(frm.doc.taxjar_exclusion_reason)", fn
 		)
@@ -14809,7 +14818,7 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 		explain the same state, so they render through one helper rather than
 		each keeping its own wording to drift."""
 		utils = self._read_js("taxjar_utils.js")
-		self.assertIn("taxjar_integration.exclusion_reason_text = function (reason, is_current)", utils)
+		self.assertIn("taxjar_integration.exclusion_reason_text = function (reason, is_current, platform)", utils)
 
 		import os
 		page_path = os.path.join(
@@ -14828,7 +14837,7 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 		would claim to know what was true at submit time, which was never
 		written down."""
 		fn = self._read_js("taxjar_utils.js").split(
-			"taxjar_integration.exclusion_reason_text = function (reason, is_current) {"
+			"taxjar_integration.exclusion_reason_text = function (reason, is_current, platform) {"
 		)[1].split("\n};")[0]
 
 		for reason in ("TaxJar Disabled", "Transaction Sync not enabled for company"):
@@ -14847,7 +14856,7 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 		an empty string, which is what both callers check before offering a
 		hover card or an info icon."""
 		fn = self._read_js("taxjar_utils.js").split(
-			"taxjar_integration.exclusion_reason_text = function (reason, is_current) {"
+			"taxjar_integration.exclusion_reason_text = function (reason, is_current, platform) {"
 		)[1].split("\n};")[0]
 		self.assertIn('return "";', fn)
 
@@ -14875,11 +14884,11 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 
 	def test_the_link_is_built_apart_from_the_sentence(self):
 		"""Both screens render the sentence as text on purpose, so markup inside
-		it would reach the reader as angle brackets. The link is an element
+		it would reach the reader as angle brackets. The action is an element
 		instead, and the sentence still goes in through .text()."""
 		utils = self._read_js("taxjar_utils.js")
 		text_fn = utils.split(
-			"taxjar_integration.exclusion_reason_text = function (reason, is_current) {"
+			"taxjar_integration.exclusion_reason_text = function (reason, is_current, platform) {"
 		)[1].split("\n};")[0]
 		self.assertNotIn("<a", text_fn)
 
@@ -14887,32 +14896,18 @@ class TestSyncStatusSidebarPill(UnitTestCase):
 			"\n};"
 		)[0]
 		self.assertIn('$("<div>").text(text)', body_fn)
-		self.assertIn('.attr("href", action.href)', body_fn)
-		self.assertIn('$("<span>").text(action.label)', body_fn)
 
-	def test_the_link_says_it_can_be_pressed(self):
-		"""It follows a sentence of the same size, weight and color, and the card
-		holds nothing else to tell it apart from. The rule says it can be
-		pressed, and the arrow says it goes somewhere. nowrap keeps the two on
-		one line."""
+	def test_the_action_is_frappes_own_button(self):
+		"""The action is the one thing to do next, so it is Frappe's button
+		component under the sentence, with an arrow that says it goes somewhere
+		(issue #38). It replaced an underlined link inside the sentence."""
 		utils = self._read_js("taxjar_utils.js")
 		body_fn = utils.split("taxjar_integration.sync_info_body = function (text, action) {")[1].split(
 			"\n};"
 		)[0]
-		self.assertIn('.css("text-decoration", "underline")', body_fn)
-		self.assertIn('"white-space": "nowrap"', body_fn)
-		self.assertIn("\\u2192", body_fn)
-
-	def test_the_rule_runs_under_the_word_and_stops_there(self):
-		"""An arrow is a shape, and a line under it reads as part of the shape
-		rather than as the same line the word carries. So the word owns the
-		underline and the anchor draws none of its own."""
-		utils = self._read_js("taxjar_utils.js")
-		body_fn = utils.split("taxjar_integration.sync_info_body = function (text, action) {")[1].split(
-			"\n};"
-		)[0]
-		self.assertIn('"text-decoration": "none"', body_fn)
-		self.assertIn('$("<span>").text(action.label).css("text-decoration", "underline")', body_fn)
+		self.assertIn("frappe.ui.button({", body_fn)
+		self.assertIn('icon_right: "arrow-right"', body_fn)
+		self.assertIn("label: action.label", body_fn)
 
 	def test_the_link_is_styled_once_for_both_screens(self):
 		"""The two screens that show this body keep their own stylesheets, so a
@@ -21086,7 +21081,7 @@ class TestExportFormBehaviourJS(UnitTestCase):
 		)
 
 		fn = self._read_js("taxjar_utils.js").split(
-			"taxjar_integration.exclusion_reason_text = function (reason, is_current) {"
+			"taxjar_integration.exclusion_reason_text = function (reason, is_current, platform) {"
 		)[1].split("\n};")[0]
 
 		for reason in TRANSACTION_EXCLUSION_REASONS:

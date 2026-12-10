@@ -357,7 +357,14 @@
 			An export and an exemption each say all there is to say on the
 			grey line on their own, in place of the tax source.
 		#}
-		{% if is_export %}
+		{#
+			An imported sale (issue #38): its integration calculated the tax,
+			so the line says who, and nothing about nexus or exemptions -
+			TaxJar decided none of it.
+		#}
+		{% if tj.tax_handling_line %}
+			{% set tj_source_line = tj.tax_handling_line %}
+		{% elif is_export %}
 			{% set tj_source_line = _("No taxes on export transactions") %}
 		{#
 			_exemption_reason() names the kind of exemption and whose it is -
@@ -398,9 +405,9 @@
 			An exemption is 0 tax by definition, even before a calculation.
 		#}
 		{% set is_zero_tax = (not doc.taxjar_has_nexus) or is_exempt or tj.zero_tax_reason %}
-		{% set show_tax_analysis = doc.taxjar_has_nexus or has_tax_data %}
-		{% set show_breakdown_table = show_tax_analysis and not is_zero_tax %}
-		{% set show_no_tax_message = show_tax_analysis and is_zero_tax and not is_export and not is_exempt %}
+		{% set show_tax_analysis = doc.taxjar_has_nexus or has_tax_data or tj.tax_handling_line %}
+		{% set show_breakdown_table = show_tax_analysis and not is_zero_tax and not tj.tax_handling_line %}
+		{% set show_no_tax_message = show_tax_analysis and is_zero_tax and not is_export and not is_exempt and not tj.tax_handling_line %}
 		{% set no_tax_message = _("Taxes are not applicable") %}
 		{% set is_card = show_breakdown_table or show_no_tax_message %}
 		{% if show_tax_analysis or has_tax_data %}
@@ -424,7 +431,7 @@
 				<div class="taxjar-no-tax-message">{{ no_tax_message }}</div>
 				{% endif %}
 
-				{% if has_tax_data %}
+				{% if has_tax_data or tj.tax_handling_line %}
 				{#
 					A short line on its own reads as an off-centre scrap when
 					left-aligned in a box this wide - centred instead, up to the
@@ -471,7 +478,7 @@
 					{% if tax.tax_amount or print_settings.print_taxes_with_zero_amount %}
 						{% if shipping_head and tax.account_head == shipping_head %}
 							{% set _ = shipping_rows.append(tax) %}
-						{% elif tax_head and tax.account_head == tax_head %}
+						{% elif (tax_head and tax.account_head == tax_head) or tax.name in tj.imported_tax_rows %}
 							{% set _ = tax_rows.append(tax) %}
 						{% else %}
 							{% set _ = ad_hoc_rows.append(tax) %}
