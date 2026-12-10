@@ -894,7 +894,7 @@ This applies when you save a document again, and when you make a sales order fro
 
 The app asks TaxJar again when one of these is not true. For example, if you change the tax amount, or add a second row on the sales tax account, the app asks TaxJar again.
 
-## Part of an Order
+## Partial Delivery & Invoicing
 
 When a delivery note or a sales invoice delivers or bills only a part of a sales order, the app calculates the tax of that part from the sales order, and does not ask TaxJar. It uses the rate of each jurisdiction that TaxJar gave for each line of the order, and rounds the tax as TaxJar does. The **TaxJar** tab then says "Tax reused & calculated from Sales Order: SAL-ORD-…" above the Tax Applicability Matrix, with a link to the order.
 
@@ -908,10 +908,6 @@ The app calculates the tax from the order only when all of these are true. Other
 - The document is in USD, and it is not a return or a debit note.
 - Neither document has other charges or discounts in its taxes table.
 - If the document has shipping, the lines come from one order, and TaxJar taxes the shipping of that order at the full rate on every line. Some states tax shipping in proportion to the taxable goods, so an order with taxable and exempt lines asks TaxJar.
-
-::: info Orders from before this release
-A sales order that TaxJar calculated before this release has no record of its request. Parts of it ask TaxJar.
-:::
 
 ::: info Why a new month gets a new calculation
 TaxJar always uses the rates of the day of the request, and most states and cities change rates on the first day of a month. In a new month, the app asks TaxJar again to get the current rates.
@@ -1038,6 +1034,10 @@ Each format becomes the default print format of its document, and **US Company L
 ![A Quotation printed in the US Sales Tax Quotation format with the Valid Till date, the Tax Analysis table, the totals and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-quotation.webp)
 == Sales Order
 ![A Sales Order printed in the US Sales Tax Sales Order format with the Delivery Date, the Tax Analysis table, the totals and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-sales-order.webp)
+== Delivery Note
+![A Delivery Note printed in the US Sales Tax Delivery Note format with the Sales Order Ref., the transport details, the Warehouse column, the Tax Analysis table, the totals and the Received By lines](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-delivery-note.webp)
+== Return Receipt
+![A returned Delivery Note printed as a Return Receipt in the US Sales Tax Delivery Note format with Return Against, the negative quantity, the negative tax for each jurisdiction and the Received By lines](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-return-receipt.webp)
 == Sales Invoice
 ![A Sales Invoice printed in the US Sales Tax (Invoice, DN, CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-invoice-bullets.webp)
 == Credit Note
@@ -1838,7 +1838,7 @@ The TaxJar API Log records each request that the app sends to TaxJar, and each a
 | <Badge type="danger" text="error" /> | TaxJar did not accept the request, or the app could not reach TaxJar. |
 | <Badge type="warning" text="skipped" /> | The app did not send the request. **Error** gives the reason. |
 | <Badge type="info" text="reused" /> | The app kept the sales tax that was already on the document, and did not send a request. Refer to [Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/sales-tax/tax-computation#recalculation-rules). |
-| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Part of an Order](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/sales-tax/tax-computation#part-of-an-order). |
+| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Partial Delivery & Invoicing](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/sales-tax/tax-computation#partial-delivery-invoicing). |
 
 ::: info
 The app writes error entries in the background. A new error entry can take up to 15 minutes to show.

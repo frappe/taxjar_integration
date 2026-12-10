@@ -27,6 +27,10 @@ Each format becomes the default print format of its document, and **US Company L
 ![A Quotation printed in the US Sales Tax Quotation format with the Valid Till date, the Tax Analysis table, the totals and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-quotation.webp)
 == Sales Order
 ![A Sales Order printed in the US Sales Tax Sales Order format with the Delivery Date, the Tax Analysis table, the totals and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-sales-order.webp)
+== Delivery Note
+![A Delivery Note printed in the US Sales Tax Delivery Note format with the Sales Order Ref., the transport details, the Warehouse column, the Tax Analysis table, the totals and the Received By lines](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-delivery-note.webp)
+== Return Receipt
+![A returned Delivery Note printed as a Return Receipt in the US Sales Tax Delivery Note format with Return Against, the negative quantity, the negative tax for each jurisdiction and the Received By lines](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-return-receipt.webp)
 == Sales Invoice
 ![A Sales Invoice printed in the US Sales Tax (Invoice, DN, CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-41/images/print-us-sales-tax-invoice-bullets.webp)
 == Credit Note
