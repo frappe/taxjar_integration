@@ -82,7 +82,7 @@ This applies when you save a document again, and when you make a sales order fro
 
 The app asks TaxJar again when one of these is not true. For example, if you change the tax amount, or add a second row on the sales tax account, the app asks TaxJar again.
 
-## Part of an Order
+## Partial Delivery & Invoicing
 
 When a delivery note or a sales invoice delivers or bills only a part of a sales order, the app calculates the tax of that part from the sales order, and does not ask TaxJar. It uses the rate of each jurisdiction that TaxJar gave for each line of the order, and rounds the tax as TaxJar does. The **TaxJar** tab then says "Tax reused & calculated from Sales Order: SAL-ORD-…" above the Tax Applicability Matrix, with a link to the order.
 
@@ -96,10 +96,6 @@ The app calculates the tax from the order only when all of these are true. Other
 - The document is in USD, and it is not a return or a debit note.
 - Neither document has other charges or discounts in its taxes table.
 - If the document has shipping, the lines come from one order, and TaxJar taxes the shipping of that order at the full rate on every line. Some states tax shipping in proportion to the taxable goods, so an order with taxable and exempt lines asks TaxJar.
-
-::: info Orders from before this release
-A sales order that TaxJar calculated before this release has no record of its request. Parts of it ask TaxJar.
-:::
 
 ::: info Why a new month gets a new calculation
 TaxJar always uses the rates of the day of the request, and most states and cities change rates on the first day of a month. In a new month, the app asks TaxJar again to get the current rates.

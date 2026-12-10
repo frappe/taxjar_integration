@@ -28,7 +28,7 @@ The TaxJar API Log records each request that the app sends to TaxJar, and each a
 | <Badge type="danger" text="error" /> | TaxJar did not accept the request, or the app could not reach TaxJar. |
 | <Badge type="warning" text="skipped" /> | The app did not send the request. **Error** gives the reason. |
 | <Badge type="info" text="reused" /> | The app kept the sales tax that was already on the document, and did not send a request. Refer to [Tax Computation](/sales-tax/tax-computation#recalculation-rules). |
-| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Part of an Order](/sales-tax/tax-computation#part-of-an-order). |
+| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Partial Delivery & Invoicing](/sales-tax/tax-computation#partial-delivery-invoicing). |
 
 ::: info
 The app writes error entries in the background. A new error entry can take up to 15 minutes to show.
