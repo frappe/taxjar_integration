@@ -610,8 +610,8 @@ The fields that an address needs vary based on the country.
 |---|:-:|---|
 | **Address Line 1** | ● | |
 | **City/Town** | ● | |
-| **State/Province** | ● | The full state name, for example California. |
-| **State Code (US)** | ● | The app fills it in from the state. When you select a code, the app fills in the state. |
+| **State/Province** | ● | The full state name, for example California. A territory or a military address uses its own name, for example Puerto Rico or Armed Forces Pacific. |
+| **State Code (US)** | ● | The app fills it in from the state. When you select a code, the app fills in the state. The list has the 50 states and DC, then the territories, then the military codes. |
 | **Postal Code** | ● | |
 | **Country** | ● | |
 
@@ -645,7 +645,7 @@ The app found the code from the state. You do not need to do anything.
 :::
 
 ::: warning Cannot find state code, please select from dropdown.
-For a US address, the state is not a US state name. Select the code in **State Code (US)**.
+For a US address, the state is not a US state, territory or military name. Select the code in **State Code (US)**.
 :::
 
 ::: info Cannot find region code, using fallback code.
@@ -653,6 +653,20 @@ For an address outside the US, no region matches the state. The app uses `XX`, w
 :::
 
 For an address outside the US, you can type a different region code. The app keeps your code when you change the state. For a US address, **State Code (US)** always changes with the state.
+
+### Territories and Military Addresses
+
+A US address can be in a territory or at a military post office. Enter it with **Country** set to United States, and select its code in **State Code (US)**.
+
+| Codes | Places | Sales tax |
+|---|---|---|
+| `PR` | Puerto Rico | TaxJar calculates it when Puerto Rico is a nexus region in your TaxJar account. |
+| `AS`, `FM`, `GU`, `MH`, `MP`, `PW`, `VI` | American Samoa, Federated States of Micronesia, Guam, Marshall Islands, Northern Mariana Islands, Palau, U.S. Virgin Islands | Only if the place is a nexus region in your TaxJar account. |
+| `AA`, `AE`, `AP` | Armed Forces Americas, Europe and Pacific (APO, FPO and DPO addresses) | None. No state taxes a sale to a military post office. |
+
+The app also knows other names for some of these places, for example "Virgin Islands, U.S." or "Armed Forces Middle East".
+
+A customer exemption applies to the 50 states and DC only, because an exemption certificate comes from a state.
 
 ### Addresses Made Before the Install
 
@@ -990,16 +1004,16 @@ Each format becomes the default print format of its document, and **US Company L
 == Sales Invoice
 ![A Sales Invoice printed in the US Sales Tax (Invoice, DN, CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-invoice-bullets.webp)
 == Credit Note
-![A Credit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales invoice Ref., the negative amounts, the negative tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-credit-note-terms.webp)
+![A Credit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales Invoice Ref., the negative amounts, the negative tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-credit-note-terms.webp)
 == Debit Note
-![A Debit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales invoice Ref., the extra amount, its tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-debit-note-terms.webp)
+![A Debit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales Invoice Ref., the extra amount, its tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-debit-note-terms.webp)
 :::
 
 | Part | Shows |
 |---|---|
 | **Title** | The document type, for example **Quotation** or **Credit Note**, with its number. For an export, **EXPORT** shows below the title. |
 | **Dates** | **Date**, and **Valid Till** on a quotation, **Delivery Date** on a sales order, or **Due Date** on an invoice. |
-| **References** | **Sales invoice Ref.**, the original invoice of a credit note or a debit note. **Purchase Order No.**, when the document has one. |
+| **References** | **Sales Invoice Ref.**, the original invoice of a credit note or a debit note. **Purchase Order No.**, when the document has one. |
 | **Addresses** | **Ship From**, **Bill To** and **Ship To**, with the company Tax ID and the customer Tax ID. |
 | **Items** | The item description below the item name, when it is different from the name. |
 | **Tax Analysis** | The tax for each jurisdiction, and the tax status line, for example "Destination-based tax for {ship-to}". With no tax, it shows "Taxes are not applicable". |
@@ -1602,6 +1616,7 @@ When a quotation, sales order or sales invoice has no sales tax, the form or the
 |---|---|---|
 | "Customer address is not set, hence taxes are not calculated." | The document has no address. | Click **Create Address →**, or select a **Shipping Address**. |
 | "Nexus not configured for {state}, hence no taxes are charged." | You have no nexus in the ship-to state. | If you must collect tax there, add the state in TaxJar. Then [sync the nexus](https://regional.frappe.io/usa/sales-tax/setting-up/updating-your-nexus#on-demand-nexus-sync). |
+| "{military region} is a military address, hence no taxes are charged." | The ship-to address is at a military post office (AA, AE or AP). | Nothing. No state taxes a sale to a military post office. |
 | "Sales taxes are not applicable on export transactions." | The ship-to country is not the United States. | Nothing. Exports have no US sales tax. |
 | "TaxJar API is unreachable. Tax has not been calculated for this document." (orange) | TaxJar did not answer. | Wait, then save the document again. |
 == TaxJar Tab
@@ -1662,6 +1677,7 @@ These show on a quotation, a sales order or a sales invoice.
 |---|---|---|
 | Customer address is not set, hence taxes are not calculated. | The document has no address. | Click **Create Address →**, or select an address. |
 | Nexus not configured for {state}, hence no taxes are charged. | You have no nexus in the ship-to state. | If you must collect tax there, add the state in TaxJar, then [sync the nexus](https://regional.frappe.io/usa/sales-tax/setting-up/updating-your-nexus#on-demand-nexus-sync). |
+| {military region} is a military address, hence no taxes are charged. | The ship-to address is at a military post office (AA, AE or AP). | Nothing. |
 | Sales taxes are not applicable on export transactions. | The ship-to country is not the United States. | Nothing. |
 | Company Address Required: Please set a default address for the company {company}. | The company has no address. | Add a company address in [TaxJar Setup](https://regional.frappe.io/usa/sales-tax/setting-up/guided-setup#address). |
 | Exchange Rate Not Found: Could not find exchange rate from {currency} to USD for {date}. | The document is not in USD, and ERPNext has no rate. | Add a **Currency Exchange** record to USD, or set up **Currency Exchange Settings**. |
@@ -1850,7 +1866,7 @@ The **Other** section is closed by default. Click **Other** to open it.
 | **Customer** | **TaxJar Tax Exemption** on the **Tax** tab | The exemption. |
 |  | **TaxJar Sync Details** on the **Tax** tab | The sync status of the customer. |
 | **Item** | **Product Tax Category**, below **Item Group** | The TaxJar category of the item. |
-| **Address** | **State Code (US)** | The two-letter US state code. |
+| **Address** | **State Code (US)** | The two-letter US state, territory or military code. |
 |  | **Region Code (ISO 3166-2)** | The region code that TaxJar needs. |
 
 The TaxJar fields show only for a company that uses TaxJar.

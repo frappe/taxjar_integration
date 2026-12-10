@@ -28,6 +28,7 @@ These show on a quotation, a sales order or a sales invoice.
 |---|---|---|
 | Customer address is not set, hence taxes are not calculated. | The document has no address. | Click **Create Address →**, or select an address. |
 | Nexus not configured for {state}, hence no taxes are charged. | You have no nexus in the ship-to state. | If you must collect tax there, add the state in TaxJar, then [sync the nexus](https://regional.frappe.io/usa/sales-tax/setting-up/updating-your-nexus#on-demand-nexus-sync). |
+| {military region} is a military address, hence no taxes are charged. | The ship-to address is at a military post office (AA, AE or AP). | Nothing. |
 | Sales taxes are not applicable on export transactions. | The ship-to country is not the United States. | Nothing. |
 | Company Address Required: Please set a default address for the company {company}. | The company has no address. | Add a company address in [TaxJar Setup](https://regional.frappe.io/usa/sales-tax/setting-up/guided-setup#address). |
 | Exchange Rate Not Found: Could not find exchange rate from {currency} to USD for {date}. | The document is not in USD, and ERPNext has no rate. | Add a **Currency Exchange** record to USD, or set up **Currency Exchange Settings**. |

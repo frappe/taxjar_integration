@@ -29,16 +29,16 @@ Each format becomes the default print format of its document, and **US Company L
 == Sales Invoice
 ![A Sales Invoice printed in the US Sales Tax (Invoice, DN, CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-invoice-bullets.webp)
 == Credit Note
-![A Credit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales invoice Ref., the negative amounts, the negative tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-credit-note-terms.webp)
+![A Credit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales Invoice Ref., the negative amounts, the negative tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-credit-note-terms.webp)
 == Debit Note
-![A Debit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales invoice Ref., the extra amount, its tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-debit-note-terms.webp)
+![A Debit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales Invoice Ref., the extra amount, its tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-debit-note-terms.webp)
 :::
 
 | Part | Shows |
 |---|---|
 | **Title** | The document type, for example **Quotation** or **Credit Note**, with its number. For an export, **EXPORT** shows below the title. |
 | **Dates** | **Date**, and **Valid Till** on a quotation, **Delivery Date** on a sales order, or **Due Date** on an invoice. |
-| **References** | **Sales invoice Ref.**, the original invoice of a credit note or a debit note. **Purchase Order No.**, when the document has one. |
+| **References** | **Sales Invoice Ref.**, the original invoice of a credit note or a debit note. **Purchase Order No.**, when the document has one. |
 | **Addresses** | **Ship From**, **Bill To** and **Ship To**, with the company Tax ID and the customer Tax ID. |
 | **Items** | The item description below the item name, when it is different from the name. |
 | **Tax Analysis** | The tax for each jurisdiction, and the tax status line, for example "Destination-based tax for {ship-to}". With no tax, it shows "Taxes are not applicable". |
