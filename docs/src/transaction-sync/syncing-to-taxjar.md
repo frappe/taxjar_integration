@@ -105,7 +105,8 @@ The sync status tells you whether a document is in TaxJar. It shows as **TaxJar 
 |---|---|---|
 | **Submit to Sync** | The document is a draft. | Submit it to send it. |
 | **Queued** | The app sends the document now. | Wait. It usually takes less than one minute. |
-| **Queued**, "Waiting for {invoice}" | An imported credit note waits for its original invoice to sync. | Sync the original. The credit note follows. |
+| **Queued**, "The original transaction {invoice} is not synced with TaxJar yet" | An imported credit note waits for its original invoice to sync. | Nothing. The credit note syncs right after the original. |
+| **Queued**, "The original transaction {invoice} failed to sync with TaxJar" | The original invoice of an imported credit note failed to sync. | Click **Open Original Invoice** in the hover, and fix and sync the original. The credit note then syncs on its own. |
 | **Synced** | The document is in TaxJar. Hover to see when it was sent. | Nothing. |
 | **Failed** | TaxJar did not accept the document. Hover to read the error. | Refer to [Resolve Failed Syncs](/transaction-sync/resolve-failed-syncs). |
 | **Excluded** | The app did not send the document. Hover to read the reason. | Check the reason in the **Exclusion Reasons** tab. |

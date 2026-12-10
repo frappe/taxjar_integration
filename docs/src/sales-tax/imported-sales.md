@@ -28,7 +28,7 @@ TaxJar already imports its sales. The integration must mark its sales as not fil
 - **The sale's documents:** the Delivery Note, the Sales Invoice and the credit note take **Tax Handling** from the document that they come from. The value of that document always wins.
 - **The form:** the message strip says who calculated the tax, for example "Sales tax was calculated by Shopify." The TaxJar tab shows the **Tax Handling** card in place of the status cards. The extra-charges dialog, the address dialogs, the nexus messages and the exemption fields do not show.
 - **The print:** the imported tax prints as the tax line, with "Sales tax calculated by Shopify".
-- **Items that you change:** the imported tax does not change with them. A yellow strip shows the tax at the rate the platform charged. Click **Set Tax to {amount}** to apply it, then save.
+- **Items that you change:** changing an imported transaction is not recommended. The imported tax does not change with the items, and the app cannot work it out, because some items may not be taxable. A yellow strip says so. When you save, a dialog asks again: **Reset Changes** drops your changes, and **Continue** saves them with the imported tax.
 
 ## What Is Filed
 
@@ -44,7 +44,7 @@ For **Calculated Elsewhere, Filed by ERPNext**, the app files the invoice with t
 | **Date** | The date of the Sales Order, which is the date of the sale |
 
 - **Partial invoices:** ERPNext copies the whole tax of the order to each partial invoice. The app files only each invoice's share, and the last invoice of the order files the rest.
-- **Refunds:** a credit note files the returned share of what its original invoice filed. When the original is not synced yet, the credit note waits as **Queued** and the app sends it after the original. When the original reached TaxJar another way, for example filed by hand, hover the status and click **Try Again**.
+- **Refunds:** a credit note files the returned share of what its original invoice filed. When the original is not synced yet, the credit note waits as **Queued** and the app sends it after the original. The hover links to the original with **Open Original Invoice**: when the original failed, fix and sync it, and the credit note follows.
 - **Calculated and Filed Elsewhere:** the invoice shows **Excluded** from the draft on, and cancel sends nothing to TaxJar.
 
 ## Held Filings
@@ -53,13 +53,13 @@ The app never stops the integration's submit. When data is missing, it holds the
 
 | Message | Fix |
 |---|---|
-| "{account}" has no Account Type, so TaxJar cannot tell tax from a fee. | Set the **Account Type** of the account to **Tax**, or to the type of the charge. |
-| No address to file to. | Set the **Shipping Address** on the invoice. |
+| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Set the **Account Type** of the account to **Tax**, or to the type of the charge. |
+| This invoice has no address. | Click **Add Address** or **Select Address** in the hover. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice to sync it. |
 | This credit note names no original invoice. | Set **Return Against** on the credit note. |
 
 ## An Imported Sale That Is Not Marked
 
-When an integration does not mark its sales yet, TaxJar calculates the tax again on top of the imported tax. An orange strip on the form says how much TaxJar added. Update the integration, or ask a System Manager to set its **Tax Handling**.
+When an integration does not mark its sales yet, TaxJar calculates the tax again on top of the imported tax. An orange strip on the form says this, with a link to this section. Update the integration, or ask a System Manager to set its **Tax Handling**.
 
 ::: info Who can change Tax Handling
 Only a System Manager, through the API or Data Import, on a draft. On a submitted document, cancel it, amend it, and set the value on the new draft. When the value changes from empty, the app removes the TaxJar row.
