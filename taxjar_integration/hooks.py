@@ -51,6 +51,7 @@ doctype_js = {
 	"Sales Invoice": "public/js/sales_invoice.js",
 	"Quotation": "public/js/quotation.js",
 	"Sales Order": "public/js/sales_order.js",
+	"Delivery Note": "public/js/delivery_note.js",
 	"Address": "public/js/address.js",
 	"Customer": "public/js/customer.js",
 }
@@ -169,7 +170,10 @@ doc_events = {
 		"on_submit": "taxjar_integration.taxjar_integration.taxjar_integration.enqueue_taxjar_sync",
 		"on_cancel": "taxjar_integration.taxjar_integration.taxjar_integration.enqueue_taxjar_delete",
 	},
-	("Quotation", "Sales Order", "Sales Invoice"): {
+	# A Delivery Note is priced like the others, so its print and totals carry the
+	# tax of what it delivers. It is never filed: the sync hooks above stay on
+	# Sales Invoice alone.
+	("Quotation", "Sales Order", "Delivery Note", "Sales Invoice"): {
 		# before_validate, not validate - this must run before erpnext's own
 		# accounts_controller.validate_tax_account_company(), which throws
 		# and stops the save outright if a tax row's ledger belongs to a

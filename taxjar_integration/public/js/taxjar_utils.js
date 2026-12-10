@@ -2684,6 +2684,64 @@ taxjar_integration.render_shipping_taxability = function (frm) {
 	`);
 };
 
+// Above the Tax Applicability Matrix cards: the Sales Orders a derived tax came
+// from, each a link to its form, with no TaxJar call for this document. See
+// derived_tax.py. Blue outline, with the info icon: information, not a warning.
+taxjar_integration.render_derived_from = function (frm) {
+	const field = frm.fields_dict.taxjar_derived_from_html;
+	if (!field) return;
+
+	const names = (frm.doc.taxjar_derived_from || "")
+		.split(",")
+		.map((name) => name.trim())
+		.filter(Boolean);
+	if (!names.length) {
+		field.$wrapper.html("");
+		return;
+	}
+
+	// The alert escapes its title, so the links go in after it is built. Each
+	// name is escaped on its own.
+	const $alert = $(frappe.ui.alert.html({ title: " ", theme: "blue", variant: "outline" }));
+	const links = names
+		.map((name) => {
+			const safe = frappe.utils.escape_html(name);
+			return `<a href="/app/sales-order/${encodeURIComponent(name)}">${safe}</a>`;
+		})
+		.join(", ");
+	$alert
+		.find(".es-alert__title")
+		.html(
+			__("Tax reused & calculated from {0}: {1}", [
+				names.length > 1 ? __("Sales Orders") : __("Sales Order"),
+				links,
+			])
+		);
+	taxjar_integration._inject_derived_from_styles();
+	// The field sits straight on the cards, so the gap is the alert's own.
+	field.$wrapper.html(
+		$("<div class='taxjar-derived-from'>").css("margin-bottom", "12px").append($alert)
+	);
+};
+
+// In the alert a link has the colour of the text around it, so the underline on
+// hover is what says the order name is a link. The border and the radius are
+// those of .taxjar-status-card, the cards below the alert.
+taxjar_integration._inject_derived_from_styles = function () {
+	if (document.getElementById("taxjar-derived-from-styles")) return;
+	const style = document.createElement("style");
+	style.id = "taxjar-derived-from-styles";
+	style.textContent = `
+		.taxjar-derived-from .es-alert[data-variant="outline"] {
+			border: 1px solid var(--border-color);
+			border-radius: var(--radius-lg);
+		}
+		.taxjar-derived-from a { text-decoration: none; }
+		.taxjar-derived-from a:hover { text-decoration: underline; }
+	`;
+	document.head.appendChild(style);
+};
+
 // The table itself (plus, for multi-currency docs, the USD sub-table above
 // it) is rendered server-side - see get_taxjar_breakdown_html() in
 // taxjar_integration.py and templates/includes/taxjar_breakup.html - same

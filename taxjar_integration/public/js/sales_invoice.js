@@ -18,6 +18,7 @@ frappe.ui.form.on("Sales Invoice", {
 		_add_taxjar_buttons(frm);
 		taxjar_integration.render_status_cards(frm);
 		taxjar_integration.render_addresses(frm);
+		taxjar_integration.render_derived_from(frm);
 		taxjar_integration.show_no_address_tax_message(frm);
 		taxjar_integration.apply_region_exemption(frm);
 	},

@@ -30,6 +30,7 @@ const ADDRESS_PATH = path.join(JS_ROOT, "address.js");
 const FORM_SCRIPTS = {
 	Quotation: path.join(JS_ROOT, "quotation.js"),
 	"Sales Order": path.join(JS_ROOT, "sales_order.js"),
+	"Delivery Note": path.join(JS_ROOT, "delivery_note.js"),
 	"Sales Invoice": path.join(JS_ROOT, "sales_invoice.js"),
 };
 
@@ -191,6 +192,17 @@ function badge_html(opts = {}) {
 	return `<span class="es-badge"${attr}>${icon}${escape_html(opts.label || "")}</span>`;
 }
 
+// The markup alert.js builds: an escaped title, and a variant other than the
+// default "subtle" as data-variant.
+function alert_html(opts = {}) {
+	const variant = opts.variant && opts.variant !== "subtle" ? ` data-variant="${opts.variant}"` : "";
+	const theme = opts.theme ? ` data-theme="${opts.theme}"` : "";
+	const description = opts.description
+		? `<p class="es-alert__description">${escape_html(opts.description)}</p>`
+		: "";
+	return `<div class="es-alert"${theme}${variant}><p class="es-alert__title">${escape_html(opts.title || "")}</p>${description}</div>`;
+}
+
 export function install_desk() {
 	const frappe = {
 		xcall: vi.fn(() => Promise.resolve(null)),
@@ -249,6 +261,7 @@ export function install_desk() {
 				vi.fn((opts = {}) => $(badge_html(opts))),
 				{ html: badge_html }
 			),
+			alert: { html: alert_html },
 			hover_card: vi.fn(),
 			empty_state: vi.fn(() => "<div class='empty-state'></div>"),
 			Dialog: vi.fn(function Dialog(options) {
