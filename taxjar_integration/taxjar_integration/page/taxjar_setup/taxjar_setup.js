@@ -1681,7 +1681,9 @@ class TaxJarSetup {
 		// the whole page with it (the same reason TAXJAR_NEXUS_URL is a literal
 		// up top rather than read from there).
 		if (!window.taxjar_integration) return [{ label: "", value: "" }];
-		return taxjar_integration.us_state_code_options();
+		// The fifty states and DC only: this is the company's own address, and
+		// a company that TaxJar serves is in a state.
+		return taxjar_integration.us_state_code_options({ states_only: true });
 	}
 
 	// Three things gate: no address at all, an incomplete one, and one TaxJar

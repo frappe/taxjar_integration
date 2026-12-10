@@ -8,7 +8,7 @@
 // via the app bundle) so the Address and Customer forms stay in lockstep. The
 // reverse lookup lives there too: the transaction's own Create Address dialog
 // reads the State box the same way, and two copies would drift apart.
-const TAXJAR_US_STATES = taxjar_integration.US_STATE_NAMES;
+const TAXJAR_US_STATES = taxjar_integration.US_ADDRESS_CODE_NAMES;
 
 function _has_state_code_field(frm) {
 	return !!frm.fields_dict["taxjar_state_code"];

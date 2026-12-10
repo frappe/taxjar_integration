@@ -870,13 +870,13 @@ def get_custom_fields():
 				fieldtype="Select",
 				insert_after="state",
 				label="State Code (US)",
-				description="2-letter US state code for TaxJar. Auto-populated when State is entered.",
+				description="2-letter US state, territory or military code for TaxJar. Auto-populated when State is entered.",
 				depends_on='eval: doc.country === "United States"',
 				options=_US_STATE_CODE_OPTIONS,
 			),
 			dict(
 				# The same answer for everywhere else, and a separate field
-				# because the one above is a Select of the fifty states - it can
+				# because the one above is a Select of the United States codes - it can
 				# hold nothing else, which is right for a domestic sale and
 				# leaves an export with nowhere to put its region.
 				#

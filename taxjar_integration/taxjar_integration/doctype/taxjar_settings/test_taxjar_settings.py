@@ -3418,14 +3418,14 @@ class TestAddressClientScript(UnitTestCase):
 		"""Every code in SUPPORTED_STATE_CODES must appear in the shared state map.
 
 		The map lives in taxjar_utils.js (loaded globally via the app bundle) and is
-		referenced by address.js as taxjar_integration.US_STATE_NAMES.
+		referenced by address.js as taxjar_integration.US_ADDRESS_CODE_NAMES.
 		"""
 		import os
 		path = os.path.join(self._app_root(), "public", "js", "taxjar_utils.js")
 		with open(path) as f:
 			js = f.read()
 		# address.js must reference the shared map rather than hardcode its own copy.
-		self.assertIn("taxjar_integration.US_STATE_NAMES", self._read_js())
+		self.assertIn("taxjar_integration.US_ADDRESS_CODE_NAMES", self._read_js())
 		for code in SUPPORTED_STATE_CODES:
 			self.assertIn(code, js, f"State code {code!r} missing from taxjar_utils.js")
 
@@ -3502,19 +3502,19 @@ class TestAddressClientScript(UnitTestCase):
 		path = os.path.join(self._app_root(), "public", "js", "taxjar_utils.js")
 		with open(path) as f:
 			js = f.read()
-		fn = js.split("taxjar_integration.us_state_code_options = function () {")[1].split("\n};")[0]
+		fn = js.split("taxjar_integration.us_state_code_options = function ({ states_only = false } = {}) {")[1].split("\n};")[0]
 		self.assertIn('{ label: `${code} — ${names[code]}`, value: code }', fn)
 		# A blank option, so the field can go back to empty.
 		self.assertIn('[{ label: "", value: "" }]', fn)
 
 	def test_the_state_code_options_are_sorted_by_code(self):
-		"""The code is what the reader scans down, so the list follows it."""
+		"""The code is what the reader scans down, so each group follows it."""
 		import os
 		path = os.path.join(self._app_root(), "public", "js", "taxjar_utils.js")
 		with open(path) as f:
 			js = f.read()
-		fn = js.split("taxjar_integration.us_state_code_options = function () {")[1].split("\n};")[0]
-		self.assertIn("Object.keys(names).sort()", fn)
+		fn = js.split("taxjar_integration.us_state_code_options = function ({ states_only = false } = {}) {")[1].split("\n};")[0]
+		self.assertRegex(fn, r"Object\.keys\(names\)\s*\.sort\(\)")
 
 	def test_the_guided_setup_builds_its_state_options_the_same_way(self):
 		"""One builder for both pickers, or the two lists drift apart."""
@@ -3525,7 +3525,8 @@ class TestAddressClientScript(UnitTestCase):
 		with open(path) as f:
 			js = f.read()
 		fn = js.split("\t_state_code_options() {")[1].split("\n\t}")[0]
-		self.assertIn("taxjar_integration.us_state_code_options()", fn)
+		# The company's own address: the fifty states and DC.
+		self.assertIn("taxjar_integration.us_state_code_options({ states_only: true })", fn)
 		# No second copy of the label format here.
 		self.assertNotIn("${names[code]}", fn)
 
@@ -7147,10 +7148,29 @@ class TestSyncStatusRealtimeJS(UnitTestCase):
 			block = js.split(f"taxjar_integration.{name} = {{")[1].split("};")[0]
 			return dict(re.findall(r'(\w{2}):\s*"([^"]+)"', block))
 
+		from taxjar_integration.taxjar_integration.taxjar_integration import (
+			US_ADDRESS_CODE_ALIASES,
+			US_MILITARY_NAMES,
+			US_TERRITORY_NAMES,
+		)
+
+		def js_aliases():
+			block = js.split("taxjar_integration.US_ADDRESS_CODE_ALIASES = {")[1].split("};")[0]
+			return dict(re.findall(r'"([^"]+)":\s*"(\w{2})"', block))
+
 		self.assertEqual(js_map("US_STATE_NAMES"), US_STATE_NAMES)
+		self.assertEqual(js_map("US_TERRITORY_NAMES"), US_TERRITORY_NAMES)
+		self.assertEqual(js_map("US_MILITARY_NAMES"), US_MILITARY_NAMES)
 		self.assertEqual(js_map("CA_PROVINCE_NAMES"), CA_PROVINCE_NAMES)
-		# The Select's options come off the same map, so the order matters too.
-		self.assertEqual(list(js_map("US_STATE_NAMES")), SUPPORTED_STATE_CODES)
+		self.assertEqual(js_aliases(), US_ADDRESS_CODE_ALIASES)
+		# The Select's options come off the same maps, in the same groups: the
+		# states, then the territories, then the military codes, each by code.
+		self.assertEqual(
+			sorted(js_map("US_STATE_NAMES"))
+			+ sorted(js_map("US_TERRITORY_NAMES"))
+			+ sorted(js_map("US_MILITARY_NAMES")),
+			SUPPORTED_STATE_CODES,
+		)
 
 	def test_the_no_nexus_strip_is_yellow(self):
 		"""No tax on a sale is a caveat about the outcome; blue read as a note
@@ -13831,6 +13851,47 @@ class TestTaxjarPrintContext(UnitTestCase):
 		from taxjar_integration.taxjar_integration.taxjar_integration import get_taxjar_print_context
 
 		self.assertIsNone(get_taxjar_print_context(_make_doc()).zero_tax_reason)
+
+	def test_a_military_address_has_its_own_reason(self):
+		from taxjar_integration.taxjar_integration.taxjar_integration import get_taxjar_print_context
+
+		doc = _zero_tax_doc(
+			taxjar_has_nexus=0,
+			taxjar_nexus_reason="Armed Forces Pacific is a military address",
+			taxjar_ship_to="FPO, AP 96377-0055",
+		)
+		self.assertEqual(
+			get_taxjar_print_context(doc).military_reason,
+			"Armed Forces Pacific is a military address",
+		)
+
+	def test_no_military_reason_for_a_state_without_nexus(self):
+		from taxjar_integration.taxjar_integration.taxjar_integration import get_taxjar_print_context
+
+		doc = _zero_tax_doc(taxjar_has_nexus=0, taxjar_nexus_reason="Nexus not configured for Guam")
+		self.assertIsNone(get_taxjar_print_context(doc).military_reason)
+
+	def test_no_military_reason_with_nexus(self):
+		from taxjar_integration.taxjar_integration.taxjar_integration import get_taxjar_print_context
+
+		self.assertIsNone(get_taxjar_print_context(_zero_tax_doc()).military_reason)
+
+	def test_the_template_prints_the_military_reason_before_the_nexus_line(self):
+		"""A sale to a military address must not print "Nexus not configured",
+		which tells the reader to add nexus in TaxJar."""
+		import os
+
+		path = os.path.normpath(os.path.join(
+			os.path.dirname(__file__), "..", "..",
+			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+		))
+		with open(path) as f:
+			html = f.read()
+
+		military = html.index("{% elif tj.military_reason %}")
+		no_nexus = html.index("{% elif not doc.taxjar_has_nexus %}")
+		self.assertLess(military, no_nexus)
+		self.assertIn("tj_source_line = _(tj.military_reason)", html)
 
 	def test_print_context_is_a_jinja_method(self):
 		from taxjar_integration import hooks
@@ -25716,3 +25777,98 @@ class TestMissingCredentialKeepsTheRetryCount(UnitTestCase):
 		customer_fields = mock_frappe.db.set_value.call_args_list[1].args[2]
 		self.assertEqual(invoice_fields["taxjar_sync_retry_count"], 4)
 		self.assertEqual(customer_fields["taxjar_customer_sync_retry_count"], 4)
+
+
+# ── United States territories and military post offices (issue #36) ──────────
+
+
+class TestUSTerritoryAndMilitaryCodes(UnitTestCase):
+	"""A United States address can carry a territory code (PR, GU, ...) or a
+	military code (AA, AE, AP). Shopify and other channels send them for real
+	orders, and an address with one of them could not be saved before."""
+
+	_MODULE = "taxjar_integration.taxjar_integration.taxjar_integration"
+
+	def test_the_options_list_states_then_territories_then_military(self):
+		from taxjar_integration.taxjar_integration.taxjar_integration import US_STATE_NAMES
+
+		self.assertEqual(len(SUPPORTED_STATE_CODES), 62)
+		self.assertEqual(SUPPORTED_STATE_CODES[:51], sorted(US_STATE_NAMES))
+		self.assertEqual(
+			SUPPORTED_STATE_CODES[51:],
+			["AS", "FM", "GU", "MH", "MP", "PR", "PW", "VI", "AA", "AE", "AP"],
+		)
+		self.assertEqual(_US_STATE_CODE_OPTIONS, "\n" + "\n".join(SUPPORTED_STATE_CODES))
+
+	def _validate(self, state):
+		doc = _MockAddress(country="United States", state=state, taxjar_state_code=None, pincode="96377")
+		TestValidateAddress._call(self, doc, "US")
+		return doc.taxjar_state_code
+
+	def test_a_military_name_fills_its_code(self):
+		self.assertEqual(self._validate("Armed Forces Pacific"), "AP")
+		self.assertEqual(self._validate("armed forces europe"), "AE")
+		self.assertEqual(self._validate("Armed Forces Americas"), "AA")
+
+	def test_a_territory_name_fills_its_code(self):
+		self.assertEqual(self._validate("Puerto Rico"), "PR")
+		self.assertEqual(self._validate("Guam"), "GU")
+		self.assertEqual(self._validate("U.S. Virgin Islands"), "VI")
+
+	def test_a_code_in_the_state_box_fills_the_code(self):
+		self.assertEqual(self._validate(" ap "), "AP")
+		self.assertEqual(self._validate("PR"), "PR")
+
+	def test_an_alias_fills_its_code(self):
+		self.assertEqual(self._validate("Virgin Islands, U.S."), "VI")
+		self.assertEqual(self._validate("Micronesia"), "FM")
+		self.assertEqual(self._validate("Armed Forces Middle East"), "AE")
+
+	def test_a_stored_military_code_is_the_destination(self):
+		self.assertEqual(TestGetIso3166StateCode._call(self, taxjar_state_code="AP", state="FPO"), "AP")
+
+	def _check_for_nexus(self, to_state, nexus_row=None):
+		doc = _make_doc(company="Acme Inc")
+		with patch(f"{self._MODULE}.frappe.db.get_value", side_effect=_scalar_get_value(nexus_row)), \
+		     patch(f"{self._MODULE}.get_company_config", return_value=MagicMock()), \
+		     patch(f"{self._MODULE}._set_tax_status_fields") as status:
+			result = check_for_nexus(doc, {"to_country": "US", "to_state": to_state})
+		reason = status.call_args.kwargs.get("nexus_reason") if status.called else None
+		return result, reason
+
+	def test_a_military_address_is_untaxed_with_its_own_reason(self):
+		result, reason = self._check_for_nexus("AP")
+		self.assertFalse(result)
+		self.assertEqual(reason, "Armed Forces Pacific is a military address")
+
+	def test_a_territory_without_nexus_names_the_territory(self):
+		result, reason = self._check_for_nexus("PR")
+		self.assertFalse(result)
+		self.assertEqual(reason, "Nexus not configured for Puerto Rico")
+
+	def test_a_territory_with_nexus_is_taxed(self):
+		result, _reason = self._check_for_nexus("PR", nexus_row="NX-PR")
+		self.assertTrue(result)
+
+	def test_a_state_without_nexus_keeps_the_nexus_reason(self):
+		_result, reason = self._check_for_nexus("NJ")
+		self.assertEqual(reason, "Nexus not configured for New Jersey")
+
+	def test_military_no_tax_reason_is_only_for_military_codes(self):
+		from taxjar_integration.taxjar_integration.taxjar_integration import military_no_tax_reason
+
+		self.assertEqual(military_no_tax_reason("AA"), "Armed Forces Americas is a military address")
+		self.assertIsNone(military_no_tax_reason("PR"))
+		self.assertIsNone(military_no_tax_reason("CA"))
+
+	def test_exemption_regions_stay_the_fifty_states_and_dc(self):
+		"""An exemption certificate comes from a state."""
+		from taxjar_integration.taxjar_integration.taxjar_integration import (
+			_STATES_BY_COUNTRY,
+			US_STATE_NAMES,
+		)
+
+		self.assertEqual(_STATES_BY_COUNTRY["US"], set(US_STATE_NAMES))
+		for code in ("AP", "AE", "AA", "PR", "GU", "FM"):
+			self.assertNotIn(code, _STATES_BY_COUNTRY["US"])
+
