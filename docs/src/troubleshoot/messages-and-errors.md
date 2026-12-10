@@ -74,8 +74,8 @@ These show as the **Sync Error** of an invoice or a credit note. An error that e
 | TaxJar is temporarily unreachable, TaxJar is temporarily offline for maintenance, TaxJar took too long to respond, or TaxJar hit an internal server error | Nothing. The app tries again. |
 | TaxJar returned a response that could not be read… | Nothing. It is usually a short outage at TaxJar. The app tries again. |
 | No TaxJar payload could be built for this document - check the company's TaxJar configuration. | Check the company in TaxJar Setup. The app tries again. |
-| "{account}" has no Account Type, so TaxJar cannot tell tax from a fee. | Set the **Account Type** to **Tax**, or to the type of the charge, then resync. |
-| No address to file to. {invoice} has no Shipping or Billing Address… | Set the address on the invoice, then resync. |
+| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Set the **Account Type** to **Tax**, or to the type of the charge, then resync. |
+| This invoice has no address, please add an address to {customer}. / … please select one of the addresses of {customer}. | Click **Add Address** or **Select Address** in the hover. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice to sync it. |
 | This credit note names no original invoice… | Set **Return Against** on the credit note, then resync. |
 
 ### Sync Button Messages

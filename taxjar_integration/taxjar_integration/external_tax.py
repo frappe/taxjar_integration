@@ -31,7 +31,7 @@ TAX_HANDLING_VALUES = (CALCULATED_ELSEWHERE, CALCULATED_AND_FILED_ELSEWHERE)
 HANDLING_DOCTYPES = ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")
 
 # The name used in messages when the integration gave no platform.
-UNNAMED_PLATFORM = "an external system"
+UNNAMED_PLATFORM = "External Integration"
 
 CONFLICT_ORDERS = "orders"
 CONFLICT_ITEMS = "items"
@@ -440,8 +440,8 @@ def classify_imported_rows(doc, company_config) -> ImportedRows:
 			result.fees.append(row)
 		else:
 			raise FilingHold(
-				_("\"{0}\" has no Account Type, so TaxJar cannot tell tax from a fee. Set its Account Type "
-				  "to Tax (or to the type of the charge), then sync again.").format(account),
+				_("\"{0}\" has no Account Type, so TaxJar does not know what this charge is. "
+				  "Please set its Account Type, then sync again.").format(account),
 				action={"doctype": "Account", "name": account},
 			)
 	return result
@@ -610,36 +610,41 @@ def destination_address_name(doc):
 	"""Where a "Calculated Elsewhere" sale is filed to (D2).
 
 	The document's shipping address, then its billing address, then the
-	customer's address only when the customer has exactly one. A guessed
-	address files tax in the wrong state, so there is no further guess.
+	customer's address only when the customer has exactly one. A guessed address files tax in the
+	wrong state, so there is no further guess.
 	"""
 	if doc.get("shipping_address_name"):
 		return doc.shipping_address_name
 	if doc.get("customer_address"):
 		return doc.customer_address
-	customer = doc.get("customer")
+	names = customer_address_names(doc.get("customer"))
+	return names[0] if len(names) == 1 else None
+
+
+def customer_address_names(customer):
+	"""The enabled addresses of a customer."""
 	if not customer:
-		return None
+		return []
 	names = frappe.get_all(
 		"Dynamic Link",
 		filters={"link_doctype": "Customer", "link_name": customer, "parenttype": "Address"},
 		pluck="parent",
 	)
-	names = [name for name in set(names) if not cint(frappe.db.get_value("Address", name, "disabled"))]
-	return names[0] if len(names) == 1 else None
+	return sorted(name for name in set(names) if not cint(frappe.db.get_value("Address", name, "disabled")))
 
 
 def no_destination_hold(doc):
-	"""No address at all. A submitted invoice cannot take one, so the fix is
-	on the customer, whose one address the next sync then uses."""
+	"""No address. A submitted invoice cannot take an address, so the
+	form asks for one and amends the invoice with it (amend_with_address)."""
 	customer = doc.get("customer") or ""
-	return FilingHold(
-		_("No address to file to. {0} has no address on the invoice, and {1} has no single "
-		  "address to use. Add the address to {1}, then sync again.").format(
-			doc.name, doc.get("customer_name") or customer
-		),
-		action={"doctype": "Customer", "name": customer},
-	)
+	label = doc.get("customer_name") or customer
+	if customer_address_names(customer):
+		message = _(
+			"This invoice has no address, please select one of the addresses of {0}."
+		).format(label)
+	else:
+		message = _("This invoice has no address, please add an address to {0}.").format(label)
+	return FilingHold(message, action={"doctype": "Customer", "name": customer})
 
 
 def incomplete_address_hold(address):
@@ -697,8 +702,10 @@ def no_original_hold(doc):
 
 def waiting_message(original, original_status):
 	if original_status == "Failed":
-		return _("Waiting for {0}, which failed to sync. Sync it first; this refund follows.").format(original)
-	return _("Waiting for {0} to sync. This refund is sent right after it.").format(original)
+		return _("The original transaction {0} failed to sync with TaxJar, once it is synced the credit "
+				 "note will automatically sync.").format(original)
+	return _("The original transaction {0} is not synced with TaxJar yet, once it is synced the credit "
+			 "note will automatically sync.").format(original)
 
 
 def refund_tax_to_file(doc, original, company_config):
@@ -846,17 +853,6 @@ def onload_summary(doc):
 	config = get_company_config(doc.company) if doc.get("company") else None
 	if not config:
 		return summary
-
-	if handling.external:
-		# The saved imported tax and the net total it was charged on: the form
-		# works out the tax at the same rate when a user changes the items.
-		tax_rows = [
-			row for row in (doc.get("taxes") or [])
-			if row.account_head == config.tax_account_head or _account_type(row.account_head) == "Tax"
-		]
-		summary["imported_tax"] = sum(flt(row.tax_amount) for row in tax_rows)
-		summary["imported_net_total"] = flt(doc.get("net_total"))
-		summary["tax_rows"] = {row.name: flt(row.tax_amount) for row in tax_rows}
 
 	if not handling.external and looks_imported(doc):
 		taxjar_amount = sum(

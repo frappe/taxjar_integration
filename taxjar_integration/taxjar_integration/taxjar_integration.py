@@ -805,6 +805,39 @@ def resync_transaction(invoice_name: str):
 	return result
 
 
+@frappe.whitelist(methods=["POST"])
+def amend_with_address(invoice_name: str, address_name: str):
+	"""Cancel an imported invoice that has no address, and amend it with one.
+
+	A submitted invoice cannot take an address, so the fix is the standard
+	cancel and amend. The amended copy stays a draft: the user checks it and
+	submits it, and the submit files it to TaxJar.
+	"""
+	from frappe.contacts.doctype.address.address import get_address_display
+
+	doc = frappe.get_doc("Sales Invoice", invoice_name)
+	doc.check_permission("cancel")
+	if not (doc.docstatus == 1 and external_tax.get_tax_handling(doc).files_to_taxjar
+			and not doc.shipping_address_name and not doc.customer_address):
+		frappe.throw(
+			_("Only a submitted imported invoice with no address is amended with one."),
+			title=_("Address Not Needed"),
+		)
+	if address_name not in external_tax.customer_address_names(doc.customer):
+		frappe.throw(
+			_("{0} is not an active address of {1}.").format(address_name, doc.customer_name or doc.customer),
+			title=_("Wrong Address"),
+		)
+
+	doc.cancel()
+	amended = frappe.copy_doc(doc)
+	amended.amended_from = doc.name
+	amended.shipping_address_name = address_name
+	amended.shipping_address = get_address_display(address_name)
+	amended.insert()
+	return amended.name
+
+
 def sync_transaction_to_taxjar(invoice_name):
 	"""Background worker: create order/refund in TaxJar for a submitted Sales Invoice."""
 	doc = frappe.get_doc("Sales Invoice", invoice_name)

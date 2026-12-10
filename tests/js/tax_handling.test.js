@@ -6,12 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
 	answer_scope,
+	answer_xcall,
 	flush,
 	install_desk,
 	load_taxjar_utils,
 	make_frm,
 	message_html,
 	message_text,
+	record_dialogs,
 	sidebar_section,
 	US_CALC,
 	US_FILE,
@@ -55,7 +57,7 @@ describe("the reader", () => {
 
 	it("names an unnamed platform in plain words", () => {
 		const frm = imported(CE, { doc: { taxjar_tax_handling_platform: "  " } });
-		expect(taxjar.tax_handling(frm).platform).toBe("an external system");
+		expect(taxjar.tax_handling(frm).platform).toBe("External Integration");
 	});
 });
 
@@ -95,14 +97,15 @@ describe("the message strip", () => {
 		// Imported: 8.88 on $100. Now three of them: $300.
 		const frm = imported(CE, {
 			doc: { net_total: 300, currency: "USD" },
-			onload: { imported_tax: 8.88, imported_net_total: 100, tax_rows: { t1: 8.88 } },
+			
 		});
 		taxjar.ITEMS_CHANGED_DELAY = 0;
 		taxjar.imported_item_events().qty(frm);
 		await new Promise((resolve) => setTimeout(resolve, 5));
-		expect(message_text(frm)).toContain("The tax is still USD 8.88.");
-		expect(message_text(frm)).toContain("At the rate Shopify charged (8.88%), the new items need USD 26.64.");
-		expect(frm.layout.message.find(".taxjar-apply-rate").text()).toContain("Set Tax to USD 26.64");
+		expect(message_text(frm)).toBe(
+			"Some values changed after this transaction was imported from Shopify, and the tax is not updated. Changing an imported transaction is not recommended. Reset Changes →"
+		);
+		expect(frm.layout.message.find(".taxjar-apply-rate").length).toBe(0);
 		expect(frm.layout.message.find(".form-message").hasClass("yellow")).toBe(true);
 		taxjar.reset_imported_item_changes(frm);
 		await taxjar.show_no_address_tax_message(frm);
@@ -125,7 +128,7 @@ describe("the message strip", () => {
 		await taxjar.show_no_address_tax_message(frm);
 		// One line, and a link to the details on the TaxJar tab.
 		expect(message_text(frm)).toContain(
-			"Gift Wrap was added by hand to this Shopify order, so its tax is not from Shopify. Bill it on its own invoice before you submit."
+			"Shopify calculated the tax for this order, but additional items (Gift Wrap) were added in ERPNext. Please keep only the Shopify items to ensure accurate tax values."
 		);
 		expect(frm.layout.message.find(".taxjar-open-handling").length).toBe(1);
 	});
@@ -150,8 +153,14 @@ describe("the safety net", () => {
 			},
 		});
 		await taxjar.show_no_address_tax_message(frm);
-		expect(message_text(frm)).toContain("looks imported");
-		expect(message_text(frm)).toContain("Ask a System Manager to set its Tax Handling.");
+		expect(message_text(frm)).toBe(
+			"This transaction looks imported from an external integration that did not set its Tax Handling, which leads to double taxation. Please go through the documentation to fix this. Refer Docs →"
+		);
+		const $link = frm.layout.message.find(".form-message a");
+		expect($link.attr("href")).toBe(
+			"https://regional.frappe.io/usa/sales-tax/imported-sales#an-imported-sale-that-is-not-marked"
+		);
+		expect($link.attr("target")).toBe("_blank");
 		expect(frm.layout.message.find(".form-message").hasClass("orange")).toBe(true);
 	});
 });
@@ -220,26 +229,129 @@ describe("the TaxJar tab", () => {
 		expect(help(CFE, "Amazon")).toBe(
 			"Amazon calculates the sales tax for this transaction and files it. ERPNext does not sync it to TaxJar."
 		);
-		expect(help(CE, "")).toContain("calculated by an external system");
+		expect(help(CE, "")).toContain("calculated by External Integration");
 	});
 
-	it("lists the groups of a mixed draft, each with a button that keeps it", () => {
-		const frm = imported(CE, {
-			onload: {
-				conflict: "items",
-				conflict_detail: {
-					groups: [
-						{ doctype: "Sales Order", name: "SAL-ORD-1", value: CE, platform: "Shopify", rows: ["r1"], items: ["Widget"] },
-						{ doctype: null, name: null, value: "", platform: "", rows: ["r2"], items: ["Gift Wrap"] },
-					],
-				},
-			},
-		});
+	function mixed(groups) {
+		const frm = imported(CE, { onload: { conflict: "items", conflict_detail: { groups } } });
 		taxjar.render_status_cards(frm);
-		const $w = frm.fields_dict.taxjar_status_html.$wrapper;
-		expect($w.find(".taxjar-keep-group").length).toBe(2);
-		expect($w.text()).toContain("Added by hand");
+		return { frm, $w: frm.fields_dict.taxjar_status_html.$wrapper };
+	}
+	const ORDER = { doctype: "Sales Order", name: "SAL-ORD-1", value: CE, platform: "Shopify", rows: ["r1"], items: ["Widget"] };
+	const ADDED = { doctype: null, name: null, value: "", platform: "", rows: ["r2"], items: ["Gift Wrap"] };
+
+	it("lists the groups of a mixed draft, with one button that keeps the imported items", () => {
+		taxjar.remove_groups = vi.fn();
+		const { frm, $w } = mixed([ORDER, ADDED]);
+		expect($w.find(".taxjar-keep-group").length).toBe(0);
+		expect($w.find("thead th").length).toBe(3);
+		expect($w.text()).toContain("Added in ERPNext");
 		expect($w.text()).toContain("Gift Wrap");
+
+		const opts = frappe.ui.button.mock.calls.at(-1)[0];
+		expect(opts.label).toBe("Keep Shopify Items");
+		expect($w.text()).toContain("Keep only the Shopify items");
+		expect($w.find(".taxjar-handling-conflict-action button").length).toBe(1);
+		opts.onclick();
+		expect(taxjar.remove_groups).toHaveBeenCalledWith(frm, expect.anything(), [1]);
+	});
+
+	const AMAZON = { doctype: "Sales Order", name: "SAL-ORD-3", value: CFE, platform: "Amazon", rows: ["r4"], items: ["Lamp"] };
+
+	it("lets the user choose the items to keep for orders from two systems, and saves without a submit", () => {
+		taxjar.show_split_dialog = vi.fn();
+		const { frm, $w } = mixed([ORDER, AMAZON]);
+		expect($w.text()).toContain("Bill the orders of each system on their own invoice. Choose the items to keep on this one.");
+		const opts = frappe.ui.button.mock.calls.at(-1)[0];
+		expect(opts.label).toBe("Choose Items to Keep");
+		opts.onclick();
+		expect(taxjar.show_split_dialog).toHaveBeenCalledWith(frm, expect.anything(), { submit: false });
+	});
+
+	it("names a platform that the integration did not send External Integration", () => {
+		mixed([{ ...ORDER, platform: "" }, ADDED]);
+		expect(frappe.ui.button.mock.calls.at(-1)[0].label).toBe("Keep External Integration Items");
+	});
+
+	it("saves and does not submit when the dialog opens from the card", () => {
+		taxjar.remove_groups = vi.fn();
+		const dialogs = record_dialogs();
+		const frm = imported(CE);
+		const summary = { conflict: "orders", conflict_detail: { groups: [ORDER, AMAZON] } };
+		taxjar.show_split_dialog(frm, summary, { submit: false });
+		expect(dialogs[0].options.primary_action_label).toBe("Keep & Save");
+		dialogs[0].options.primary_action();
+		expect(taxjar.remove_groups).toHaveBeenCalledWith(frm, summary, [1], false);
+	});
+
+	it("recommends keeping both orders when they share one system", () => {
+		taxjar.remove_groups = vi.fn();
+		const { frm } = mixed([ORDER, { ...ORDER, name: "SAL-ORD-2", rows: ["r3"] }, ADDED]);
+		const opts = frappe.ui.button.mock.calls.at(-1)[0];
+		expect(opts.label).toBe("Keep Shopify Items");
+		opts.onclick();
+		expect(taxjar.remove_groups).toHaveBeenCalledWith(frm, expect.anything(), [2]);
+	});
+
+	it("checks the imported items in the submit dialog, and keeps the groups the user checks", () => {
+		taxjar.remove_groups = vi.fn();
+		const dialogs = record_dialogs();
+		const frm = imported(CE);
+		const summary = { conflict: "items", conflict_detail: { groups: [ORDER, ADDED] } };
+		taxjar.show_split_dialog(frm, summary);
+		const { options } = dialogs[0];
+		expect(options.title).toBe("Choose Items to Keep");
+		expect(options.primary_action_label).toBe("Keep & Submit");
+		const $html = $("<div>").html(options.fields[0].options);
+		expect($html.find('input[type="checkbox"]').length).toBe(2);
+		expect($html.find('input[value="0"]').prop("checked")).toBe(true);
+		expect($html.find('input[value="1"]').prop("checked")).toBe(false);
+		expect($html.find('tr[data-group="0"]').text()).toContain("Recommended");
+
+		options.primary_action();
+		expect(taxjar.remove_groups).toHaveBeenCalledWith(frm, summary, [1], true);
+	});
+
+	it("checks the groups of the first system when three systems mix", () => {
+		const dialogs = record_dialogs();
+		const summary = { conflict: "orders", conflict_detail: { groups: [ORDER, AMAZON, ADDED] } };
+		taxjar.show_split_dialog(imported(CE), summary);
+		const $html = $("<div>").html(dialogs[0].options.fields[0].options);
+		expect($html.text()).toContain("Please keep the orders of one system");
+		expect($html.find("input:checked").map((_i, box) => box.value).get()).toEqual(["0"]);
+		expect($html.text()).not.toContain("Recommended");
+	});
+
+	it("refuses to keep nothing, or tax from two systems", () => {
+		const summary = { conflict_detail: { groups: [ORDER, AMAZON, ADDED] } };
+		expect(taxjar._keeps_one_source(summary, [0])).toBe(true);
+		expect(taxjar._keeps_one_source(summary, [0, 1])).toBe(false);
+		expect(taxjar._keeps_one_source(summary, [])).toBe(false);
+
+		taxjar.remove_groups = vi.fn();
+		const dialogs = record_dialogs();
+		taxjar.show_split_dialog(imported(CE), { conflict: "orders", ...summary });
+		const d = dialogs[0];
+		d.$wrapper.html(d.options.fields[0].options);
+		d.$wrapper.find('input[value="1"]').prop("checked", true).trigger("change");
+		d.options.primary_action();
+		expect(taxjar.remove_groups).not.toHaveBeenCalled();
+		expect(frappe.show_alert).toHaveBeenCalled();
+	});
+
+	it("removes only the rows of the chosen groups", async () => {
+		const frm = imported(CE, { doc: { items: [
+			{ doctype: "Sales Invoice Item", name: "r1" },
+			{ doctype: "Sales Invoice Item", name: "r2" },
+			{ doctype: "Sales Invoice Item", name: "r4" },
+		] } });
+		const removed = [];
+		const row = (name) => ({ remove: () => removed.push(name) });
+		frm.get_field = () => ({ grid: { grid_rows_by_docname: { r1: row("r1"), r2: row("r2"), r4: row("r4") } } });
+		frm.save = vi.fn(() => Promise.resolve());
+		await taxjar.remove_groups(frm, { conflict_detail: { groups: [ORDER, AMAZON, ADDED] } }, [1, 2], true);
+		expect(removed).toEqual(["r2", "r4"]);
+		expect(frm.save).toHaveBeenNthCalledWith(2, "Submit");
 	});
 
 	it("hides the TaxJar breakdown of an imported sale", async () => {
@@ -284,36 +396,114 @@ describe("the sidebar pill", () => {
 	});
 });
 
+describe("an imported credit note that waits for its original", () => {
+	function hover_button(error) {
+		const frm = imported(CE, {
+			doctype: "Sales Invoice",
+			doc: { docstatus: 1, is_return: 1, return_against: "SINV-1", taxjar_sync_status: "Queued", taxjar_sync_error: error },
+		});
+		taxjar.sync_info_body = vi.fn((text, action) => action);
+		taxjar._render_taxjar_sync_status_pill(frm);
+		const [, options] = frappe.ui.hover_card.mock.calls.at(-1);
+		return options.content();
+	}
+
+	it("opens the original when the original failed to sync", () => {
+		const action = hover_button(
+			"The original transaction SINV-1 failed to sync with TaxJar, once it is synced the credit note will automatically sync."
+		);
+		expect(action).toEqual({ label: "Open Original Invoice", href: "/app/sales-invoice/SINV-1" });
+	});
+
+	it("opens the original when the original is still queued", () => {
+		expect(
+			hover_button("The original transaction SINV-1 is not synced with TaxJar yet, once it is synced the credit note will automatically sync.")
+		).toEqual({ label: "Open Original Invoice", href: "/app/sales-invoice/SINV-1" });
+	});
+});
+
 describe("a held filing", () => {
 	it("links to the record that fixes it", () => {
-		expect(taxjar.held_filing_action('"Amazon Tax - FI" has no Account Type, so TaxJar cannot tell tax from a fee.')).toEqual({
+		expect(taxjar.held_filing_action('"Amazon Tax - FI" has no Account Type, so TaxJar does not know what this charge is.')).toEqual({
 			label: "Open Account",
 			href: "/app/account/Amazon%20Tax%20-%20FI",
 		});
 		expect(taxjar.held_filing_action('The address "Buyer-Shipping" has no Country, State or ZIP Code that TaxJar can file to.').label).toBe("Open Address");
-		expect(taxjar.held_filing_action("No address to file to. X", { customer: "CUST-1" }).href).toBe("/app/customer/CUST-1");
 		expect(taxjar.held_filing_action("TaxJar rejected the request")).toBeNull();
+	});
+
+	it("opens the address dialogs when the invoice has no address", () => {
+		const frm = make_frm({ doctype: "Sales Invoice", doc: { customer: "CUST-1" } });
+		const several = "This invoice has no address, please select one of the addresses of Buyer.";
+		const none = "This invoice has no address, please add an address to Buyer.";
+		expect(taxjar.held_filing_action(several, frm.doc, frm).label).toBe("Select Address");
+		expect(taxjar.held_filing_action(none, frm.doc, frm).label).toBe("Add Address");
+		expect(typeof taxjar.held_filing_action(none, frm.doc, frm).onclick).toBe("function");
+	});
+
+	it("cancels and amends the invoice with the address the user picks", async () => {
+		const frm = make_frm({ doctype: "Sales Invoice", doc: { name: "SINV-1", customer: "CUST-1" } });
+		const amend = vi.fn(() => "SINV-1-1");
+		answer_xcall(frappe, {
+			"taxjar_integration.taxjar_integration.taxjar_integration.get_customer_addresses": [
+				{ name: "A1", address_line1: "1 Main St" },
+				{ name: "A2", address_line1: "2 Side St" },
+			],
+			"taxjar_integration.taxjar_integration.taxjar_integration.amend_with_address": amend,
+		});
+		frappe.confirm = vi.fn((message, yes) => yes());
+		frappe.set_route = vi.fn();
+		const dialogs = record_dialogs();
+		await taxjar.amend_with_address(frm);
+		expect(dialogs[0].options.title).toBe("Select Address");
+
+		await dialogs[0].options.primary_action();
+		expect(frappe.confirm.mock.calls[0][0]).toContain("This cancels SINV-1");
+		expect(amend).toHaveBeenCalledWith({ invoice_name: "SINV-1", address_name: "A1" });
+		expect(frappe.set_route).toHaveBeenCalledWith("Form", "Sales Invoice", "SINV-1-1");
 	});
 });
 
-describe("the tax at the imported rate", () => {
-	it("scales each imported tax row to the new net total", async () => {
-		const frm = imported(CE, {
-			doc: {
-				net_total: 300,
-				taxes: [
-					{ doctype: "Sales Taxes and Charges", name: "t1", tax_amount: 4.0 },
-					{ doctype: "Sales Taxes and Charges", name: "t2", tax_amount: 4.88 },
-					{ doctype: "Sales Taxes and Charges", name: "ship", tax_amount: 10 },
-				],
-			},
-		});
-		const summary = { imported_net_total: 100, tax_rows: { t1: 4.0, t2: 4.88 } };
-		frappe.model.set_value = vi.fn(() => Promise.resolve());
-		await taxjar.apply_imported_rate(frm, summary);
-		const calls = frappe.model.set_value.mock.calls.map(([, name, , value]) => [name, value]);
-		// Shipping is not tax, and does not grow with the items.
-		expect(calls).toEqual([["t1", 12.0], ["t2", 14.64]]);
+describe("the save of an imported draft whose items changed", () => {
+	function changed_draft() {
+		const frm = imported(CE);
+		frm._taxjar_imported_items_changed = true;
+		frm.reload_doc = vi.fn(() => Promise.resolve());
+		frappe.validated = true;
+		return frm;
+	}
+
+	it("says the change is not recommended, and saves when the user continues", async () => {
+		const dialogs = record_dialogs();
+		const frm = changed_draft();
+		const done = taxjar.confirm_imported_items_changed(frm);
+		const { options } = dialogs[0];
+		expect(options.title).toBe("Changes Not Recommended");
+		expect(options.fields[0].options).toContain("Changing an imported transaction is not recommended.");
+		expect([options.primary_action_label, options.secondary_action_label]).toEqual(["Reset Changes", "Continue"]);
+		options.secondary_action();
+		await done;
+		expect(frappe.validated).toBe(true);
+		expect(frm.reload_doc).not.toHaveBeenCalled();
+	});
+
+	it("stops the save and resets the draft when the user asks", async () => {
+		const dialogs = record_dialogs();
+		const frm = changed_draft();
+		const done = taxjar.confirm_imported_items_changed(frm);
+		dialogs[0].options.primary_action();
+		await done;
+		expect(frappe.validated).toBe(false);
+		expect(frm.reload_doc).toHaveBeenCalled();
+		expect(frm._taxjar_imported_items_changed).toBe(false);
+	});
+
+	it("does not ask when no items changed", async () => {
+		const dialogs = record_dialogs();
+		const frm = changed_draft();
+		frm._taxjar_imported_items_changed = false;
+		await taxjar.confirm_imported_items_changed(frm);
+		expect(dialogs.length).toBe(0);
 	});
 });
 

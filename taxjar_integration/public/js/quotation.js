@@ -30,7 +30,9 @@ frappe.ui.form.on("Quotation", {
 
 	validate(frm) {
 		return taxjar_integration
-			.confirm_foreign_tax_rows(frm)
+			// First: an imported draft whose items changed asks about its tax.
+			.confirm_imported_items_changed(frm)
+			.then(() => taxjar_integration.confirm_foreign_tax_rows(frm))
 			.then(() => taxjar_integration.check_shipping_address(frm))
 			// After the picker, not before it: this reads the fields of the
 			// address the document ends up with, and that one may have just

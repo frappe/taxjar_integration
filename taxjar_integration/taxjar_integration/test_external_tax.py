@@ -351,6 +351,31 @@ class TestDestinationAndDate(UnitTestCase):
 		with patch("frappe.get_all", return_value=["A1", "A2"]), patch("frappe.db.get_value", return_value=0):
 			self.assertIsNone(external_tax.destination_address_name(doc))
 
+	def test_the_hold_says_whether_the_customer_has_none_or_several(self):
+		doc = _Doc(name="SINV-1", customer="C", customer_name="Buyer")
+		with patch("frappe.get_all", return_value=[]):
+			self.assertEqual(
+				external_tax.no_destination_hold(doc).message,
+				"This invoice has no address, please add an address to Buyer.",
+			)
+		with patch("frappe.get_all", return_value=["A1", "A2"]), patch("frappe.db.get_value", return_value=0):
+			self.assertEqual(
+				external_tax.no_destination_hold(doc).message,
+				"This invoice has no address, please select one of the addresses of Buyer.",
+			)
+
+	def test_a_credit_note_names_its_failed_original(self):
+		self.assertEqual(
+			external_tax.waiting_message("SINV-1", "Failed"),
+			"The original transaction SINV-1 failed to sync with TaxJar, once it is synced the credit "
+			"note will automatically sync.",
+		)
+		self.assertEqual(
+			external_tax.waiting_message("SINV-1", "Queued"),
+			"The original transaction SINV-1 is not synced with TaxJar yet, once it is synced the credit "
+			"note will automatically sync.",
+		)
+
 	def test_an_order_invoice_is_dated_on_the_order(self):
 		doc = _Doc(posting_date="2026-02-02", items=[frappe._dict(sales_order="SO-1")])
 		with patch("frappe.db.get_value", return_value="2026-01-31"):
@@ -475,3 +500,50 @@ class TestSendRefundNow(UnitTestCase):
 			self.assertEqual(tj.send_refund_now("SINV-RET-1"), "Synced")
 		self.assertEqual(seen, [True])
 		self.assertFalse(frappe.flags.taxjar_send_refund_now)
+
+
+class TestAmendWithAddress(UnitTestCase):
+	def _doc(self, **fields):
+		base = dict(doctype="Sales Invoice", name="SINV-1", docstatus=1, customer="C", customer_name="Buyer",
+			taxjar_tax_handling=CE, shipping_address_name=None, customer_address=None)
+		doc = _Doc(**{**base, **fields})
+		doc.check_permission = MagicMock()
+		doc.cancel = MagicMock()
+		return doc
+
+	def _call(self, doc, address="A2", handling=CE):
+		amended = _Doc(name="SINV-1-1")
+		amended.insert = MagicMock()
+		with (
+			patch(f"{MOD}.resolve_tax_handling", return_value=external_tax.TaxHandling(value=handling)),
+			patch("frappe.get_doc", return_value=doc),
+			patch(f"{MOD}.customer_address_names", return_value=["A1", "A2"]),
+			patch("frappe.copy_doc", return_value=amended),
+			patch("frappe.contacts.doctype.address.address.get_address_display", return_value="2 Side St"),
+		):
+			return tj.amend_with_address("SINV-1", address), amended
+
+	def test_it_cancels_and_amends_with_the_address(self):
+		doc = self._doc()
+		name, amended = self._call(doc)
+		self.assertEqual(name, "SINV-1-1")
+		doc.check_permission.assert_called_once_with("cancel")
+		doc.cancel.assert_called_once()
+		self.assertEqual(
+			(amended.amended_from, amended.shipping_address_name, amended.shipping_address),
+			("SINV-1", "A2", "2 Side St"),
+		)
+		amended.insert.assert_called_once()
+
+	def test_it_refuses_an_address_of_another_customer(self):
+		doc = self._doc()
+		with self.assertRaises(frappe.ValidationError):
+			self._call(doc, address="OTHER")
+		doc.cancel.assert_not_called()
+
+	def test_it_refuses_an_invoice_that_does_not_need_one(self):
+		for fields, handling in (({"docstatus": 0}, CE), ({"customer_address": "BILL"}, CE), ({}, CFE)):
+			doc = self._doc(**fields)
+			with self.assertRaises(frappe.ValidationError):
+				self._call(doc, handling=handling)
+			doc.cancel.assert_not_called()
