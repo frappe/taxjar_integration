@@ -346,12 +346,13 @@ def keep_guided_setup_alert(doc, method):
 # and a credit note.
 PRINT_FORMAT = "US Sales Tax (Invoice, DN, CN)"
 
-# The app's print format for each doctype. The Quotation and Sales Order
-# formats include the Sales Invoice template.
+# The app's print format for each doctype. The Quotation, Sales Order and
+# Delivery Note formats include the Sales Invoice template.
 PRINT_FORMATS = {
 	"Sales Invoice": PRINT_FORMAT,
 	"Quotation": "US Sales Tax Quotation",
 	"Sales Order": "US Sales Tax Sales Order",
+	"Delivery Note": "US Sales Tax Delivery Note",
 }
 
 

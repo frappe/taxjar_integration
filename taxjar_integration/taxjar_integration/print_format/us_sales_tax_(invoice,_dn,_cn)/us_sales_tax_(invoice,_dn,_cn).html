@@ -8,9 +8,11 @@
 	per-line Taxable/Exempt tag until 2026-09-30; it read the item's tax
 	category code, which says nothing about whether the line was taxed.
 
-	The Quotation and Sales Order formats include this file. Only the title,
-	the number label and the dates read the doctype; a field that one
-	doctype does not have is undefined in Jinja, so its row drops out.
+	The Quotation, Sales Order and Delivery Note formats include this file.
+	Only the title, the number label and the dates read the doctype; a field
+	that one doctype does not have is undefined in Jinja, so its row drops
+	out. A Delivery Note also gets its own header rows, item columns and a
+	Received By block.
 #}
 <style>
 	{% include "taxjar_integration/taxjar_integration/print_format/us_sales_tax_(invoice,_dn,_cn)/us_sales_tax_(invoice,_dn,_cn).css" %}
@@ -23,6 +25,24 @@
 	shows an empty line instead of just skipping it. This drops any line
 	that is blank after trimming, joining what is left back with <br>.
 #}
+{#
+	Batch No. and Serial Nos. of a delivery note line. Read from the line's own
+	fields, or from its Serial and Batch Bundle, where ERPNext keeps them now.
+#}
+{% macro batch_serial(item) %}
+	{%- set batches = [] -%}
+	{%- set serials = [] -%}
+	{%- if item.batch_no -%}{%- set _ = batches.append(item.batch_no) -%}{%- endif -%}
+	{%- for serial in (item.serial_no or "").split("\n") -%}{%- if serial | trim -%}{%- set _ = serials.append(serial | trim) -%}{%- endif -%}{%- endfor -%}
+	{%- if item.serial_and_batch_bundle and not (batches or serials) -%}
+		{%- for entry in frappe.get_all("Serial and Batch Entry", filters={"parent": item.serial_and_batch_bundle}, fields=["batch_no", "serial_no"], order_by="idx") -%}
+			{%- if entry.batch_no and entry.batch_no not in batches -%}{%- set _ = batches.append(entry.batch_no) -%}{%- endif -%}
+			{%- if entry.serial_no -%}{%- set _ = serials.append(entry.serial_no) -%}{%- endif -%}
+		{%- endfor -%}
+	{%- endif -%}
+	{{- (batches + serials) | join(", ") -}}
+{% endmacro %}
+
 {% macro clean_address(html) %}
 	{%- set lines = (html or "").split("<br>") | map("trim") | select | list -%}
 	{{- lines | join("<br>") -}}
@@ -42,6 +62,7 @@
 {% set is_exempt = doc.taxjar_has_nexus and ((not doc.taxjar_customer_taxable) or doc.taxjar_transaction_exempt) %}
 {% set has_tax_data = doc.taxjar_nexus_reason or doc.taxjar_customer_taxable_reason or doc.taxjar_ship_to %}
 {% set tj = get_taxjar_print_context(doc) %}
+{% set is_delivery_note = doc.doctype == "Delivery Note" %}
 {#
 	Same ship-to-else-bill-to fallback _destination_address() uses in
 	taxjar_integration.py, so this checks the same address the tax engine
@@ -66,6 +87,8 @@
 		<h2>
 			{% if doc.doctype == "Quotation" %}{{ _("Quotation") }}
 			{% elif doc.doctype == "Sales Order" %}{{ _("Sales Order") }}
+			{# "Return Receipt": the US term for goods received back on a sales return. #}
+			{% elif is_delivery_note %}{{ _("Return Receipt") if doc.is_return else _("Delivery Note") }}
 			{% elif doc.is_return %}{{ _("Credit Note") }}
 			{% elif doc.is_debit_note %}{{ _("Debit Note") }}
 			{% else %}{{ _("Sales Invoice") }}
@@ -116,6 +139,8 @@
 							{% set number_label = _("Quotation Number") %}
 						{% elif doc.doctype == "Sales Order" %}
 							{% set number_label = _("Sales Order Number") %}
+						{% elif is_delivery_note %}
+							{% set number_label = _("Return Receipt No.") if doc.is_return else _("Delivery Note No.") %}
 						{% elif doc.is_return %}
 							{% set number_label = _("Credit Note No.") %}
 						{% elif doc.is_debit_note %}
@@ -128,11 +153,32 @@
 							<td class="info-text text-right">{{ doc.name }}</td>
 						</tr>
 						{# A note names the invoice it corrects straight after its own number. #}
-						{% if (doc.is_return or doc.is_debit_note) and doc.return_against %}
+						{% if not is_delivery_note and (doc.is_return or doc.is_debit_note) and doc.return_against %}
 						<tr>
 							<td class="title">{{ _("Sales Invoice Ref.") }}</td>
 							<td class="info-text text-right">{{ doc.return_against }}</td>
 						</tr>
+						{% endif %}
+						{% if is_delivery_note %}
+							{% if doc.is_return and doc.return_against %}
+							<tr>
+								<td class="title">{{ _("Return Against") }}</td>
+								<td class="info-text text-right">{{ doc.return_against }}</td>
+							</tr>
+							{% endif %}
+							{# Every Sales Order the lines come from, once each, in line order. #}
+							{% set sales_orders = [] %}
+							{% for item in doc.items %}
+								{% if item.against_sales_order and item.against_sales_order not in sales_orders %}
+									{% set _ = sales_orders.append(item.against_sales_order) %}
+								{% endif %}
+							{% endfor %}
+							{% if sales_orders %}
+							<tr>
+								<td class="title">{{ _("Sales Order Ref.") }}</td>
+								<td class="info-text text-right">{{ sales_orders | join(", ") }}</td>
+							</tr>
+							{% endif %}
 						{% endif %}
 						{% if doc.po_no %}
 						<tr>
@@ -142,8 +188,19 @@
 						{% endif %}
 						<tr>
 							<td class="title">{{ _("Date") }}</td>
-							<td class="info-text text-right">{{ doc.get_formatted("posting_date" if doc.doctype == "Sales Invoice" else "transaction_date") }}</td>
+							<td class="info-text text-right">{{ doc.get_formatted("posting_date" if doc.doctype in ("Sales Invoice", "Delivery Note") else "transaction_date") }}</td>
 						</tr>
+						{# How the goods travel. Each row only when filled. #}
+						{% if is_delivery_note %}
+							{% for fieldname, label in [("transporter_name", _("Transporter")), ("lr_no", _("LR No.")), ("lr_date", _("LR Date")), ("vehicle_no", _("Vehicle No."))] %}
+							{% if doc.get(fieldname) %}
+							<tr>
+								<td class="title">{{ label }}</td>
+								<td class="info-text text-right">{{ doc.get_formatted(fieldname) }}</td>
+							</tr>
+							{% endif %}
+							{% endfor %}
+						{% endif %}
 						{% if doc.doctype == "Quotation" and doc.valid_till %}
 						<tr>
 							<td class="title">{{ _("Valid Till") }}</td>
@@ -218,13 +275,19 @@
 			actually has one - on an invoice with no discounts, an all-dash
 			column would just be noise next to Rate.
 		#}
-		{% set ns = namespace(any_item_discount=false) %}
+		{% set ns = namespace(any_item_discount=false, any_batch_serial=false, any_warehouse=false) %}
 		{% for item in doc.items %}
 			{% set unit_price = item.rate or 0 %}
 			{% set line_amount = unit_price * (item.qty or 0) %}
 			{% set line_discount = (line_amount - (item.net_amount or 0)) | abs %}
 			{% if line_discount > 0.005 %}
 				{% set ns.any_item_discount = true %}
+			{% endif %}
+			{% if is_delivery_note and batch_serial(item) | trim %}
+				{% set ns.any_batch_serial = true %}
+			{% endif %}
+			{% if is_delivery_note and item.warehouse %}
+				{% set ns.any_warehouse = true %}
 			{% endif %}
 		{% endfor %}
 		<table class="items-table mt-15">
@@ -234,6 +297,12 @@
 					<td class="text-left">{{ _("Item") }}</td>
 					{% if item_naming_by != "Item Code" %}
 					<td class="text-left">{{ _("Item Code") }}</td>
+					{% endif %}
+					{% if ns.any_batch_serial %}
+					<td class="text-left">{{ _("Batch / Serial No.") }}</td>
+					{% endif %}
+					{% if ns.any_warehouse %}
+					<td class="text-left">{{ _("Warehouse") }}</td>
 					{% endif %}
 					<td class="text-right">{{ _("Quantity") }}</td>
 					<td class="text-right">{{ _("Rate") }}</td>
@@ -259,6 +328,12 @@
 					</td>
 					{% if item_naming_by != "Item Code" %}
 					<td class="text-left">{{ item.item_code }}</td>
+					{% endif %}
+					{% if ns.any_batch_serial %}
+					<td class="text-left">{{ batch_serial(item) }}</td>
+					{% endif %}
+					{% if ns.any_warehouse %}
+					<td class="text-left">{{ item.warehouse or "" }}</td>
 					{% endif %}
 					<td class="text-right">{{ item.get_formatted("qty", doc) }} {{ item.uom }}</td>
 					<td class="text-right">{{ frappe.utils.fmt_money(unit_price, None, doc.currency) }}</td>
@@ -461,6 +536,17 @@
 			<div class="taxjar-terms-label">{{ _("Terms and Conditions") }}</div>
 			<div class="taxjar-terms-body">{{ doc.terms }}</div>
 		</div>
+		{% endif %}
+
+		{# The customer signs for the goods on the printed delivery note. #}
+		{% if is_delivery_note %}
+		<table class="taxjar-received-by">
+			<tr>
+				<td><div class="taxjar-received-by-line"></div>{{ _("Received By") }}</td>
+				<td><div class="taxjar-received-by-line"></div>{{ _("Signature") }}</td>
+				<td><div class="taxjar-received-by-line"></div>{{ _("Date") }}</td>
+			</tr>
+		</table>
 		{% endif %}
 	</div>
 

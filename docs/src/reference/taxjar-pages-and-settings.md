@@ -26,7 +26,7 @@ The **Other** section is closed by default. Click **Other** to open it.
 
 | Form | Field or Section | Holds |
 |---|---|---|
-| **Quotation, Sales Order, Sales Invoice** | **TaxJar** tab | The ship-from and ship-to addresses and the Tax Applicability Matrix. |
+| **Quotation, Sales Order, Delivery Note, Sales Invoice** | **TaxJar** tab | The ship-from and ship-to addresses and the Tax Applicability Matrix. |
 |  | **TaxJar Exemptions**, below **Net Total** | The exemption of one sale. |
 |  | **TaxJar Tax Breakdown**, below the totals | The tax for each jurisdiction. |
 | **Sales Invoice** | **TaxJar Status** in the sidebar | The sync status. |
