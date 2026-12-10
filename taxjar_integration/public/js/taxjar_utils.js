@@ -30,7 +30,46 @@ taxjar_integration.US_STATE_NAMES = {
 	UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington",
 	WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
 };
+// The fifty states and DC only. The exemption pickers offer these, because an
+// exemption certificate comes from a state.
 taxjar_integration.US_STATE_CODES = Object.keys(taxjar_integration.US_STATE_NAMES);
+
+// The other USPS codes a United States delivery address can carry. The same
+// maps are US_TERRITORY_NAMES and US_MILITARY_NAMES in taxjar_integration.py.
+taxjar_integration.US_TERRITORY_NAMES = {
+	AS: "American Samoa", FM: "Federated States of Micronesia", GU: "Guam",
+	MH: "Marshall Islands", MP: "Northern Mariana Islands", PR: "Puerto Rico",
+	PW: "Palau", VI: "U.S. Virgin Islands",
+};
+taxjar_integration.US_MILITARY_NAMES = {
+	AA: "Armed Forces Americas", AE: "Armed Forces Europe", AP: "Armed Forces Pacific",
+};
+
+// Every code a United States delivery address can carry.
+taxjar_integration.US_ADDRESS_CODE_NAMES = {
+	...taxjar_integration.US_STATE_NAMES,
+	...taxjar_integration.US_TERRITORY_NAMES,
+	...taxjar_integration.US_MILITARY_NAMES,
+};
+
+// Other names that sales channels and users write for the same places, in
+// upper case. US_ADDRESS_CODE_ALIASES in taxjar_integration.py holds the same
+// list.
+taxjar_integration.US_ADDRESS_CODE_ALIASES = {
+	"VIRGIN ISLANDS": "VI", "US VIRGIN ISLANDS": "VI",
+	"VIRGIN ISLANDS, U.S.": "VI", "UNITED STATES VIRGIN ISLANDS": "VI",
+	"MICRONESIA": "FM", "MICRONESIA, FEDERATED STATES OF": "FM",
+	"ARMED FORCES AFRICA": "AE", "ARMED FORCES CANADA": "AE",
+	"ARMED FORCES MIDDLE EAST": "AE",
+};
+
+// Why a sale to a military post office has no tax, or null for any other
+// code. The same words as military_no_tax_reason() in taxjar_integration.py,
+// which stores them on the document.
+taxjar_integration.military_no_tax_reason = function (code) {
+	const name = taxjar_integration.US_MILITARY_NAMES[code];
+	return name ? `${name} is a military address` : null;
+};
 
 // ISO 3166-2:CA - https://en.wikipedia.org/wiki/ISO_3166-2:CA
 taxjar_integration.CA_PROVINCE_NAMES = {
@@ -42,7 +81,7 @@ taxjar_integration.CA_PROVINCE_NAMES = {
 taxjar_integration.CA_PROVINCE_CODES = Object.keys(taxjar_integration.CA_PROVINCE_NAMES);
 
 taxjar_integration.REGION_NAMES_BY_COUNTRY = {
-	US: taxjar_integration.US_STATE_NAMES,
+	US: taxjar_integration.US_ADDRESS_CODE_NAMES,
 	CA: taxjar_integration.CA_PROVINCE_NAMES,
 };
 
@@ -119,38 +158,56 @@ taxjar_integration.country_flag_html = function (country) {
 };
 
 // Select options for a US state code, as "AK — Alaska" over the stored "AK".
-// The value is still the 2-letter code TaxJar asks for, but a list of 51 bare
+// The value is still the 2-letter code TaxJar asks for, but a list of bare
 // codes is read one guess at a time, so the option text carries the name too.
 // One builder for every state picker in the app - the Address form and the
-// guided setup's address dialog - so both lists read the same.
+// address dialogs - so all lists read the same.
 //
-// Sorted by code, because the code is what the reader scans down.
-taxjar_integration.us_state_code_options = function () {
-	const names = taxjar_integration.US_STATE_NAMES;
+// The states and DC first, then the territories, then the military codes. A
+// Select has no group headings, so the order makes the groups. Each group is
+// sorted by code, because the code is what the reader scans down.
+//
+// states_only gives the fifty states and DC, for the company's own address in
+// the guided setup: a company that TaxJar serves is in a state.
+taxjar_integration.us_state_code_options = function ({ states_only = false } = {}) {
+	const groups = states_only
+		? [taxjar_integration.US_STATE_NAMES]
+		: [
+				taxjar_integration.US_STATE_NAMES,
+				taxjar_integration.US_TERRITORY_NAMES,
+				taxjar_integration.US_MILITARY_NAMES,
+		  ];
 	// A leading blank option, so the field can go back to empty. Frappe adds
 	// one on its own only when the options are a newline string.
 	return [{ label: "", value: "" }].concat(
-		Object.keys(names).sort().map((code) => ({ label: `${code} — ${names[code]}`, value: code }))
+		...groups.map((names) =>
+			Object.keys(names)
+				.sort()
+				.map((code) => ({ label: `${code} — ${names[code]}`, value: code }))
+		)
 	);
 };
 
-// A US state code from whatever the reader typed into the State box: the code
-// itself, or the state's full name. Null where the text names neither.
+// A US code from whatever the reader typed into the State box: the code
+// itself, the full name, or one of the aliases. Null where the text names none.
 //
-// The map it reads is US_STATE_NAMES above, the one map every state picker in
-// this app reads, so the Address form and the transaction's own Create Address
-// dialog resolve a name the same way.
-const TAXJAR_US_STATE_CODE_BY_NAME = Object.fromEntries(
-	Object.entries(taxjar_integration.US_STATE_NAMES).map(([code, name]) => [
-		name.toUpperCase(),
-		code,
-	])
-);
+// The map it reads is US_ADDRESS_CODE_NAMES above, the one map every address
+// picker in this app reads, so the Address form and the transaction's own
+// Create Address dialog resolve a name the same way.
+const TAXJAR_US_STATE_CODE_BY_NAME = {
+	...Object.fromEntries(
+		Object.entries(taxjar_integration.US_ADDRESS_CODE_NAMES).map(([code, name]) => [
+			name.toUpperCase(),
+			code,
+		])
+	),
+	...taxjar_integration.US_ADDRESS_CODE_ALIASES,
+};
 
 taxjar_integration.us_state_code_from_name = function (state) {
 	if (!state) return null;
 	const upper = String(state).toUpperCase().trim();
-	if (taxjar_integration.US_STATE_NAMES[upper]) return upper;
+	if (taxjar_integration.US_ADDRESS_CODE_NAMES[upper]) return upper;
 	return TAXJAR_US_STATE_CODE_BY_NAME[upper] || null;
 };
 
@@ -654,7 +711,7 @@ taxjar_integration._region_code_hint = function (is_placeholder, has_state) {
 };
 
 // The sentence under the State Code box. A State that names no United States
-// state leaves the box as it was, so the reader picks the code instead.
+// code leaves the box as it was, so the reader picks the code instead.
 taxjar_integration._state_code_hint = function (state) {
 	const has_state = !!(state || "").trim();
 	return has_state && !taxjar_integration.us_state_code_from_name(state)
@@ -714,7 +771,7 @@ taxjar_integration._fill_dialog_state_from_code = function (d) {
 	const code = d.get_value("taxjar_state_code");
 	if (!code) return;
 
-	const name = taxjar_integration.US_STATE_NAMES[code];
+	const name = taxjar_integration.US_ADDRESS_CODE_NAMES[code];
 	if (name && name !== d.get_value("state")) {
 		return d.set_value("state", name);
 	}
@@ -1881,12 +1938,32 @@ taxjar_integration._show_outside_coverage_message = function (frm) {
 // here, so the strip ends in the one link that can actually resolve it rather
 // than leaving the reader to work out where to go.
 taxjar_integration._show_no_nexus_message = function (frm, reason) {
+	// A military address has no tax under any nexus, so the link to TaxJar's
+	// nexus settings cannot change the outcome. The strip then says the
+	// sentence alone, as the export strip does.
+	if (taxjar_integration._is_military_reason(reason)) {
+		taxjar_integration._set_tax_message(
+			frm,
+			__("{0}, hence no taxes are charged.", [reason]),
+			"yellow"
+		);
+		return;
+	}
+
 	taxjar_integration._set_tax_message(
 		frm,
 		__("{0}, hence no taxes are charged.", [reason]) +
 			` <a href="${taxjar_integration.TAXJAR_NEXUS_URL}" target="_blank" rel="noopener noreferrer">` +
 			`${__("Manage Nexus in TaxJar")} \u2192</a>`,
 		"yellow"
+	);
+};
+
+// Whether a stored nexus reason is the military one. The document keeps only
+// the sentence, so the sentence is compared with the ones the server writes.
+taxjar_integration._is_military_reason = function (reason) {
+	return Object.keys(taxjar_integration.US_MILITARY_NAMES).some(
+		(code) => taxjar_integration.military_no_tax_reason(code) === reason
 	);
 };
 
@@ -1931,15 +2008,20 @@ taxjar_integration._check_nexus_for_selected_address = function (frm) {
 			} else if (missing) {
 				// The full state name, same as the reason the server stores
 				// once the document is saved - a two-letter code has to be
-				// decoded before the sentence means anything.
+				// decoded before the sentence means anything. A military code
+				// gets the server's military sentence instead.
+				const military =
+					missing.country_code === "US" &&
+					taxjar_integration.military_no_tax_reason(missing.state_code);
 				taxjar_integration._show_no_nexus_message(
 					frm,
-					__("Nexus not configured for {0}", [
-						taxjar_integration.region_full_name(
-							missing.country_code,
-							missing.state_code
-						) || missing.state,
-					])
+					military ||
+						__("Nexus not configured for {0}", [
+							taxjar_integration.region_full_name(
+								missing.country_code,
+								missing.state_code
+							) || missing.state,
+						])
 				);
 			} else {
 				// There is nexus here, so whatever the last save concluded

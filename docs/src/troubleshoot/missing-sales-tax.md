@@ -20,6 +20,7 @@ When a quotation, sales order or sales invoice has no sales tax, the form or the
 |---|---|---|
 | "Customer address is not set, hence taxes are not calculated." | The document has no address. | Click **Create Address →**, or select a **Shipping Address**. |
 | "Nexus not configured for {state}, hence no taxes are charged." | You have no nexus in the ship-to state. | If you must collect tax there, add the state in TaxJar. Then [sync the nexus](/setting-up/updating-your-nexus#on-demand-nexus-sync). |
+| "{military region} is a military address, hence no taxes are charged." | The ship-to address is at a military post office (AA, AE or AP). | Nothing. No state taxes a sale to a military post office. |
 | "Sales taxes are not applicable on export transactions." | The ship-to country is not the United States. | Nothing. Exports have no US sales tax. |
 | "TaxJar API is unreachable. Tax has not been calculated for this document." (orange) | TaxJar did not answer. | Wait, then save the document again. |
 == TaxJar Tab
