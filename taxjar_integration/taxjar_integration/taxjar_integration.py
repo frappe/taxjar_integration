@@ -29,12 +29,15 @@ from taxjar_integration.telemetry import (
 	days_since_setup,
 )
 
-# ISO 3166-2 region names, in the order the State Code select offers them (by
-# state name, not by code). The same two maps, with the same values, are
-# US_STATE_NAMES / CA_PROVINCE_NAMES in public/js/taxjar_utils.js - the client
-# needs them to label its own region pickers, and there is no way to share one
-# copy across the two runtimes, so test_region_names_match_the_client_maps
-# holds them together instead.
+# ISO 3166-2 region names for the fifty states and DC. The same maps, with the
+# same values, are in public/js/taxjar_utils.js - the client needs them to label
+# its own region pickers, and there is no way to share one copy across the two
+# runtimes, so test_region_names_match_the_client_maps holds them together
+# instead.
+#
+# A customer's exemption regions and the company's own address use this map
+# only. An exemption certificate comes from a state, and a company that TaxJar
+# serves is in one.
 US_STATE_NAMES = {
 	"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona",
 	"AR": "Arkansas", "CA": "California", "CO": "Colorado",
@@ -66,9 +69,55 @@ CA_PROVINCE_NAMES = {
 	"YT": "Yukon",
 }
 
-REGION_NAMES_BY_COUNTRY = {"US": US_STATE_NAMES, "CA": CA_PROVINCE_NAMES}
+# The other USPS codes a United States delivery address can carry: the
+# territories and the freely associated states. Puerto Rico has a sales tax,
+# which TaxJar calculates when PR is a nexus region in the TaxJar account. The
+# others get a nexus row from TaxJar only if TaxJar sends one.
+US_TERRITORY_NAMES = {
+	"AS": "American Samoa", "FM": "Federated States of Micronesia",
+	"GU": "Guam", "MH": "Marshall Islands",
+	"MP": "Northern Mariana Islands", "PR": "Puerto Rico",
+	"PW": "Palau", "VI": "U.S. Virgin Islands",
+}
 
-SUPPORTED_STATE_CODES = list(US_STATE_NAMES)
+# The USPS codes for military post offices (APO, FPO, DPO). They are not
+# states, and no state taxes a sale delivered to them.
+US_MILITARY_NAMES = {
+	"AA": "Armed Forces Americas", "AE": "Armed Forces Europe",
+	"AP": "Armed Forces Pacific",
+}
+
+# Every code a United States delivery address can carry.
+US_ADDRESS_CODE_NAMES = {**US_STATE_NAMES, **US_TERRITORY_NAMES, **US_MILITARY_NAMES}
+
+# Other names that sales channels and users write for the same places. The
+# keys are in the form _plain_name() gives. US_ADDRESS_CODE_ALIASES in
+# taxjar_utils.js holds the same list.
+US_ADDRESS_CODE_ALIASES = {
+	"VIRGIN ISLANDS": "VI", "US VIRGIN ISLANDS": "VI",
+	"VIRGIN ISLANDS, U.S.": "VI", "UNITED STATES VIRGIN ISLANDS": "VI",
+	"MICRONESIA": "FM", "MICRONESIA, FEDERATED STATES OF": "FM",
+	"ARMED FORCES AFRICA": "AE", "ARMED FORCES CANADA": "AE",
+	"ARMED FORCES MIDDLE EAST": "AE",
+}
+
+REGION_NAMES_BY_COUNTRY = {"US": US_ADDRESS_CODE_NAMES, "CA": CA_PROVINCE_NAMES}
+
+# The State Code (US) options, in the order the form shows them: the states and
+# DC by code, then the territories, then the military codes.
+SUPPORTED_STATE_CODES = (
+	sorted(US_STATE_NAMES) + sorted(US_TERRITORY_NAMES) + sorted(US_MILITARY_NAMES)
+)
+
+
+def military_no_tax_reason(state_code):
+	"""Why a sale to a military post office has no tax, or None for any other code.
+
+	It reads as a clause, so "{0}, hence no taxes are charged." gives a full
+	sentence. military_no_tax_reason() in taxjar_utils.js gives the same words.
+	"""
+	name = US_MILITARY_NAMES.get(state_code)
+	return f"{name} is a military address" if name else None
 
 
 def region_full_name(country_code, region_code):
@@ -1250,8 +1299,8 @@ def get_state_code(address, location):
 	is a reason to charge no tax and say so, exactly as an unregistered state is.
 	Throwing made it a reason the document could not be saved at all, which meant
 	a US company could not record an export sale; the message even asked for a
-	"valid State" on an address whose state was perfectly valid, just not one of
-	the fifty.
+	"valid State" on an address whose state was perfectly valid, just not a
+	United States one.
 
 	The caller decides what to do about None. get_tax_data() stops building a
 	payload, and set_sales_tax() records why on the document.
@@ -1263,8 +1312,9 @@ def get_state_code(address, location):
 	if not state_code:
 		return None
 
-	# A United States address must name one of the fifty states, because TaxJar
-	# prices nothing else there and a nexus row can match nothing else. Anywhere
+	# A United States address must carry one of the codes in
+	# SUPPORTED_STATE_CODES: a state, DC, a territory or a military code. A
+	# nexus row can match nothing else. Anywhere
 	# else the ISO 3166-2 code is simply the region TaxJar is told about, and
 	# "GJ" for Gujarat rides along exactly as "FL" does.
 	country_code = (frappe.db.get_value("Country", address.get("country"), "code", cache=True) or "").upper()
@@ -2506,12 +2556,28 @@ def _zero_tax_reason(doc, data):
 
 def get_taxjar_print_context(doc):
 	"""Jinja method for the US Sales Tax (Invoice, DN, CN) print format: why the
-	document is exempt, and, when TaxJar charged nothing, why."""
+	document is exempt, why a sale to a military address has no tax, and, when
+	TaxJar charged nothing, why."""
 	data = _stored_breakdown(doc)
 	return frappe._dict(
 		exemption_reason=_exemption_reason(doc),
+		military_reason=_military_reason(doc),
 		zero_tax_reason=_zero_tax_reason(doc, data),
 	)
+
+
+def _military_reason(doc):
+	"""The stored military sentence, or None for any other document.
+
+	check_for_nexus() stores it in place of "Nexus not configured for ...". The
+	print format then prints it in place of that line, because no nexus can tax
+	a sale to a military post office.
+	"""
+	if getattr(doc, "taxjar_has_nexus", None):
+		return None
+	reason = getattr(doc, "taxjar_nexus_reason", None)
+	military = {military_no_tax_reason(code) for code in US_MILITARY_NAMES}
+	return reason if reason in military else None
 
 
 def set_taxjar_breakdown_html(doc, method=None, print_settings=None):
@@ -2545,13 +2611,23 @@ def check_for_nexus(doc, tax_dict):
 		if company_config:
 			_remove_taxjar_rows(doc, company_config)
 		to_state = region_full_name(tax_dict.get("to_country"), tax_dict.get("to_state", ""))
+		# A military code gets its own reason. "Nexus not configured" tells the
+		# reader to add nexus in TaxJar, and no nexus can tax this sale.
+		military_reason = (
+			military_no_tax_reason(tax_dict.get("to_state"))
+			if tax_dict.get("to_country") == "US"
+			else None
+		)
 		_set_tax_status_fields(
 			doc,
 			has_nexus=False,
 			nexus_reason=(
-				f"Nexus not configured for {to_state}"
-				if to_state
-				else "Nexus not configured for destination state"
+				military_reason
+				or (
+					f"Nexus not configured for {to_state}"
+					if to_state
+					else "Nexus not configured for destination state"
+				)
 			),
 			ship_from=_format_address_short(tax_dict, "from"),
 			ship_to=_format_address_short(tax_dict, "to"),
@@ -3094,13 +3170,13 @@ def get_iso_3166_2_state_code(address):
 	country_code = frappe.db.get_value("Country", address.get("country"), "code", cache=True)
 
 	# Outside the United States the stored code is taken as given, whatever it
-	# says. A United States sale is priced against a state TaxJar knows, so only
-	# the fifty codes above will do there. An export is not priced at all - the
+	# says. A United States sale is priced against a code TaxJar knows, so only
+	# the codes in SUPPORTED_STATE_CODES will do there. An export is not priced at all - the
 	# code is a label on a return - and the reader who typed it knows the region
 	# better than a name match does. UNKNOWN_REGION_CODE arrives this way too.
 	#
-	# Its own field, because taxjar_state_code is a Select of the fifty states
-	# and can hold nothing else.
+	# Its own field, because taxjar_state_code is a Select of the United States
+	# codes and can hold nothing else.
 	region_code = (address.get("taxjar_region_code") or "").upper().strip()
 	if region_code and country_code and country_code.upper() != "US":
 		return region_code
@@ -3278,22 +3354,27 @@ def copy_quick_entry_codes(doc, method=None):
 	fieldname = "taxjar_state_code" if country_code == "US" else "taxjar_region_code"
 
 	code = (doc.get(fieldname) or "").strip().upper()
-	if country_code == "US" and code not in US_STATE_NAMES:
+	if country_code == "US" and code not in US_ADDRESS_CODE_NAMES:
 		return
 	if code and code != address.get(fieldname):
 		address.db_set(fieldname, code)
 
 
 def _us_state_code(state):
-	"""The two-letter code for a United States state, typed as a code or a name.
+	"""The two-letter code for a United States address, typed as a code or a name.
 
-	The server half of us_state_code_from_name() in taxjar_utils.js, and "" for
-	anything outside US_STATE_NAMES.
+	It knows the states, DC, the territories and the military codes, and the
+	other names in US_ADDRESS_CODE_ALIASES. The server half of
+	us_state_code_from_name() in taxjar_utils.js, and "" for anything else.
 	"""
 	wanted = _plain_name(state)
-	if wanted in US_STATE_NAMES:
+	if wanted in US_ADDRESS_CODE_NAMES:
 		return wanted
-	return next((code for code, name in US_STATE_NAMES.items() if _plain_name(name) == wanted), "")
+	if wanted in US_ADDRESS_CODE_ALIASES:
+		return US_ADDRESS_CODE_ALIASES[wanted]
+	return next(
+		(code for code, name in US_ADDRESS_CODE_NAMES.items() if _plain_name(name) == wanted), ""
+	)
 
 
 def set_address_region_code(doc, method=None):
@@ -4532,9 +4613,9 @@ def on_customer_validate(doc, method):
 			doc.set(field, db_val)
 
 
-# Single source of truth: derive from SUPPORTED_STATE_CODES so exempt-region
-# validation stays in lockstep with tax-calculation state validation.
-_US_STATES = set(SUPPORTED_STATE_CODES)
+# The fifty states and DC only. An exemption certificate comes from a state, so
+# a territory or a military code is not an exemption region.
+_US_STATES = set(US_STATE_NAMES)
 
 # Derived, like _US_STATES above it. The two were written out by hand and had
 # to agree with CA_PROVINCE_NAMES, with nothing holding them together.

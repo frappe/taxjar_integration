@@ -34,7 +34,7 @@ The **Other** section is closed by default. Click **Other** to open it.
 | **Customer** | **TaxJar Tax Exemption** on the **Tax** tab | The exemption. |
 |  | **TaxJar Sync Details** on the **Tax** tab | The sync status of the customer. |
 | **Item** | **Product Tax Category**, below **Item Group** | The TaxJar category of the item. |
-| **Address** | **State Code (US)** | The two-letter US state code. |
+| **Address** | **State Code (US)** | The two-letter US state, territory or military code. |
 |  | **Region Code (ISO 3166-2)** | The region code that TaxJar needs. |
 
 The TaxJar fields show only for a company that uses TaxJar.
