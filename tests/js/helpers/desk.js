@@ -262,6 +262,25 @@ export function install_desk() {
 				{ html: badge_html }
 			),
 			alert: { html: alert_html },
+			// avatar.js's markup form: the image when given, else the first letter.
+			avatar: {
+				html: (opts = {}) =>
+					opts.image
+						? `<span class="es-avatar" data-size="${opts.size || "md"}"><img src="${opts.image}" alt="${opts.label || ""}"></span>`
+						: `<span class="es-avatar" data-size="${opts.size || "md"}">${String(opts.label || "?").charAt(0).toUpperCase()}</span>`,
+			},
+			// divider.js's markup form: a line, vertical when asked.
+			divider: {
+				html: (opts = {}) =>
+					`<div class="es-divider"${opts.orientation === "vertical" ? ' data-orientation="vertical"' : ""}></div>`,
+			},
+			// button.js's element form: a <button> that runs onclick.
+			button: vi.fn((opts = {}) => {
+				const $b = $(`<button type="button" class="es-button"></button>`).text(opts.label || "");
+				if (opts.onclick) $b.on("click", opts.onclick);
+				return $b[0];
+			}),
+			tooltip: vi.fn(),
 			hover_card: vi.fn(),
 			empty_state: vi.fn(() => "<div class='empty-state'></div>"),
 			Dialog: vi.fn(function Dialog(options) {

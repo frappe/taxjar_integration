@@ -395,18 +395,14 @@ describe("the sidebar pill on a draft", () => {
 		expect($body.find("b").length).toBe(0);
 		expect($body.text()).toContain("<b>boom</b>");
 
-		const $link = $body.find("a");
-		expect($link.attr("href")).toBe("/app/taxjar-setup?focus=features");
-		// The arrow is part of the link, and the rule under the word is what
-		// says it can be pressed - see sync_info_body.
-		expect($link.text()).toBe("Configure \u2192");
-		expect($link.css("white-space")).toBe("nowrap");
-
-		// The rule stops at the word. The anchor draws none of its own, so the
-		// arrow is not underlined with it.
-		expect($link.css("text-decoration")).toBe("none");
-		expect($link.find("span").css("text-decoration")).toBe("underline");
-		expect($link.find("span").text()).toBe("Configure");
+		// The action is Frappe's own button under the sentence (issue #38),
+		// not a link inside it.
+		const $button = $body.find("button.es-button");
+		expect($button.length).toBe(1);
+		expect($button.text()).toBe("Configure");
+		expect(frappe.ui.button).toHaveBeenCalledWith(
+			expect.objectContaining({ label: "Configure", icon_right: "arrow-right" })
+		);
 	});
 
 	it("leaves the body a plain sentence when there is nothing to act on", () => {

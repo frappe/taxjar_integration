@@ -181,8 +181,16 @@ doc_events = {
 		# docstring for why such a row can show up at all.
 		"before_validate": [
 			"taxjar_integration.taxjar_integration.taxjar_integration.strip_foreign_company_tax_rows",
+			# Who calculated this sale's tax, taken from the document it came
+			# from. In before_validate so every validate hook sees it - ours,
+			# ERPNext's, and those of apps installed after this one.
+			"taxjar_integration.taxjar_integration.external_tax.apply_tax_handling",
 		],
 		"validate": ["taxjar_integration.taxjar_integration.taxjar_integration.set_sales_tax"],
+		# One document, one tax handling. See external_tax.
+		"before_submit": [
+			"taxjar_integration.taxjar_integration.external_tax.validate_tax_handling_consistency",
+		],
 		"onload": "taxjar_integration.taxjar_integration.taxjar_integration.set_taxjar_breakdown_html",
 		"before_print": "taxjar_integration.taxjar_integration.taxjar_integration.set_taxjar_breakdown_html",
 	},

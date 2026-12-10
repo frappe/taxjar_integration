@@ -1,4 +1,14 @@
 frappe.ui.form.on("Sales Invoice", {
+	// The imported tax is shown again from the saved document (issue #38).
+	after_save(frm) {
+		taxjar_integration.reset_imported_item_changes(frm);
+	},
+
+	// A document that mixes tax handling is fixed in a dialog, then submitted.
+	before_submit(frm) {
+		return taxjar_integration.confirm_tax_handling_before_submit(frm);
+	},
+
 	// Registered once per form load (not refresh, which reruns repeatedly
 	// and would stack duplicate listeners). The background sync job/cron
 	// retry/bulk retry all funnel through _set_sync_status, which publishes
@@ -85,6 +95,10 @@ function _add_taxjar_buttons(frm) {
 	// check answers first, and the button returns once it has said "not found".
 	if (frm.doc.taxjar_exclusion_reason === "Submitted before upgrade, not yet checked") return;
 
+	// The integration that imported this sale says someone else files it
+	// (issue #38). resync_transaction refuses it too.
+	if (taxjar_integration.tax_handling(frm).filed_elsewhere) return;
+
 	// resync_transaction refuses to file for a company whose "create
 	// transactions" flag is off, so the button is not offered there either -
 	// it would otherwise sit directly beneath a sidebar pill saying this company
@@ -124,3 +138,6 @@ function _add_sync_button(frm) {
 		});
 	}, __("TaxJar"));
 }
+
+// An imported draft whose items change keeps its imported tax: say so (issue #38).
+frappe.ui.form.on("Sales Invoice Item", taxjar_integration.imported_item_events());

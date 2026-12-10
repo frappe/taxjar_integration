@@ -148,6 +148,9 @@ def _fetch_invoices(conditions, scope, start, page_size, truncate_errors=True, o
 			"taxjar_transaction_nature",
 			"taxjar_sync_status", "taxjar_last_synced", "taxjar_sync_error",
 			"taxjar_exclusion_reason",
+			# Who calculated the tax of an imported sale (issue #38), for the
+			# reason sentence and the Tax Handling filter.
+			"taxjar_tax_handling", "taxjar_tax_handling_platform",
 		],
 		order_by="posting_date desc, name desc",
 		start=start,
@@ -447,7 +450,8 @@ def _build_conditions(filters, scope=ALL_SCOPE):
 
 	_add_column_search(conditions, filters)
 
-	return _add_nature_filter(conditions, filters)
+	conditions = _add_nature_filter(conditions, filters)
+	return _add_tax_handling_filter(conditions, filters)
 
 
 def _pre_upgrade_filters(filters):
@@ -469,6 +473,23 @@ def _pre_upgrade_filters(filters):
 		["taxjar_provider", "=", LEGACY_PROVIDER],
 		["taxjar_exclusion_reason", "in", [EXCLUSION_LEGACY_NOT_FOUND, EXCLUSION_LEGACY_UNCHECKED]],
 	]
+
+
+# The values the Tax Handling filter sends. "TaxJar" is the empty value: a sale
+# TaxJar calculates, which is every sale an integration did not mark.
+_TAX_HANDLING_TAXJAR = "TaxJar"
+
+
+def _add_tax_handling_filter(conditions, filters):
+	"""Narrow the result set by who calculated the tax (issue #38)."""
+	from taxjar_integration.taxjar_integration.external_tax import TAX_HANDLING_FIELD, TAX_HANDLING_VALUES
+
+	handling = filters.get("tax_handling")
+	if handling == _TAX_HANDLING_TAXJAR:
+		conditions[TAX_HANDLING_FIELD] = ("in", ("", None))
+	elif handling in TAX_HANDLING_VALUES:
+		conditions[TAX_HANDLING_FIELD] = handling
+	return conditions
 
 
 def _add_nature_filter(conditions, filters):
