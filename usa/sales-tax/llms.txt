@@ -21,7 +21,7 @@
 - [Tax Computation](https://regional.frappe.io/usa/sales-tax/sales-tax/tax-computation.md): When TaxJar calculates the tax, the data that it uses, why a document can have no tax, and what happens when a quotation becomes an order and an invoice.
 - [Verify Tax Applicability](https://regional.frappe.io/usa/sales-tax/sales-tax/verify-tax-applicability.md): Read the TaxJar tab and the TaxJar Tax Breakdown of a document to see why TaxJar charged the tax, which address set the rate, and the tax for each jurisdiction.
 - [Additional Charges & Discounts](https://regional.frappe.io/usa/sales-tax/sales-tax/additional-charges-and-discounts.md): Enter shipping in the shipping row, see how TaxJar treats other fees and negative rows, and use Additional Discount for a discount on the whole document.
-- [Print Format](https://regional.frappe.io/usa/sales-tax/sales-tax/print-format.md): Print quotations, sales orders, invoices, credit notes and debit notes in the US Sales Tax formats, with the tax for each jurisdiction, or build your own format.
+- [Print Format](https://regional.frappe.io/usa/sales-tax/sales-tax/print-format.md): Print quotations, sales orders, delivery notes, invoices, credit notes and debit notes in the US Sales Tax formats, with the tax for each jurisdiction, or build your own format.
 
 ## Transaction Sync
 

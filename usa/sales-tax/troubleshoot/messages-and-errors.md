@@ -22,7 +22,7 @@ These show in TaxJar Setup and on the TaxJar Settings form.
 
 ## Save Messages
 
-These show on a quotation, a sales order or a sales invoice.
+These show on a quotation, a sales order, a delivery note or a sales invoice.
 
 | Message | Cause | Fix |
 |---|---|---|

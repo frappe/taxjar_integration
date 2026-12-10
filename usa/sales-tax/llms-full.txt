@@ -802,7 +802,7 @@ Source: https://regional.frappe.io/usa/sales-tax/sales-tax/tax-computation
 
 # Tax Computation
 
-When you save a quotation, a sales order, a sales invoice, a credit note or a debit note, the app gets the sales tax from TaxJar. You do not click a button, and any user who can save the document gets the tax.
+When you save a quotation, a sales order, a delivery note, a sales invoice, a credit note or a debit note, the app gets the sales tax from TaxJar. You do not click a button, and any user who can save the document gets the tax.
 
 ```mermaid
 flowchart LR
@@ -815,12 +815,13 @@ If the data did not change since the last calculation, the app keeps the tax. Re
 
 ## Quotes, Orders & Invoices
 
-All five sales documents get sales tax when you save them. Only sales invoices, credit notes and debit notes go to TaxJar when you submit them. Refer to [Syncing to TaxJar](https://regional.frappe.io/usa/sales-tax/transaction-sync/syncing-to-taxjar).
+All six sales documents get sales tax when you save them. Only sales invoices, credit notes and debit notes go to TaxJar when you submit them. A delivery note gets the tax of the goods that it delivers, so that its print and its total are correct. It is never sent to TaxJar. Refer to [Syncing to TaxJar](https://regional.frappe.io/usa/sales-tax/transaction-sync/syncing-to-taxjar).
 
 | Document | Tax on Save | Sent on Submit | Sent As |
 |---|:-:|:-:|---|
 | Quotation | ● | | - |
 | Sales Order | ● | | - |
+| Delivery Note | ● | | - |
 | Sales Invoice | ● | ● | TaxJar Order |
 | Credit Note | ● | ● | TaxJar Refund |
 | Debit Note | ● | ● | TaxJar Order |
@@ -875,7 +876,22 @@ The app keeps the sales tax, and does not ask TaxJar again, when all of these ar
 
 This applies when you save a document again, and when you make a sales order from a quotation or an invoice from an order. The new document keeps the tax of the source document, so one sale needs only one request to TaxJar.
 
-The app asks TaxJar again when one of these is not true, or when you invoice only a part of an order. For example, if you change the tax amount, or add a second row on the sales tax account, the app asks TaxJar again.
+The app asks TaxJar again when one of these is not true. For example, if you change the tax amount, or add a second row on the sales tax account, the app asks TaxJar again.
+
+## Partial Delivery & Invoicing
+
+When a delivery note or a sales invoice delivers or bills only a part of a sales order, the app calculates the tax of that part from the sales order, and does not ask TaxJar. It uses the rate of each jurisdiction that TaxJar gave for each line of the order, and rounds the tax as TaxJar does. The **TaxJar** tab then says "Tax reused & calculated from Sales Order: SAL-ORD-…" above the Tax Applicability Matrix, with a link to the order.
+
+An invoice made from a delivery note with the same lines keeps the tax of the delivery note. So the sales order, the delivery note and the invoice always show the same tax for the same goods.
+
+The app calculates the tax from the order only when all of these are true. Otherwise it asks TaxJar:
+
+- Each line comes from a line of a submitted sales order, with the same item, product tax category, rate and discount for each unit.
+- The order would send TaxJar the same data today: the same addresses, customer, exemption and lines.
+- TaxJar calculated the tax of the order in the current calendar month, and its **Sales Tax** row still has that amount.
+- The document is in USD, and it is not a return or a debit note.
+- Neither document has other charges or discounts in its taxes table.
+- If the document has shipping, the lines come from one order, and TaxJar taxes the shipping of that order at the full rate on every line. Some states tax shipping in proportion to the taxable goods, so an order with taxable and exempt lines asks TaxJar.
 
 ::: info Why a new month gets a new calculation
 TaxJar always uses the rates of the day of the request, and most states and cities change rates on the first day of a month. In a new month, the app asks TaxJar again to get the current rates.
@@ -977,19 +993,20 @@ Source: https://regional.frappe.io/usa/sales-tax/sales-tax/print-format
 
 # Print Format
 
-The app adds three print formats with the TaxJar tax details:
+The app adds four print formats with the TaxJar tax details:
 
 | Document | Print format |
 |---|---|
 | Quotation | **US Sales Tax Quotation** |
 | Sales Order | **US Sales Tax Sales Order** |
+| Delivery Note | **US Sales Tax Delivery Note** |
 | Sales Invoice, credit note and debit note | **US Sales Tax (Invoice, DN, CN)** |
 
 Each format becomes the default print format of its document, and **US Company Letter Head** the default letter head, when none is set.
 
 ## Print a Document
 
-1. Open the quotation, sales order, sales invoice, credit note or debit note.
+1. Open the quotation, sales order, delivery note, sales invoice, credit note or debit note.
 2. Click the print icon.
 3. In **Print Format**, select the US Sales Tax format of the document.
 4. Click **Print** or **PDF**.
@@ -1001,6 +1018,10 @@ Each format becomes the default print format of its document, and **US Company L
 ![A Quotation printed in the US Sales Tax Quotation format with the Valid Till date, the Tax Analysis table, the totals and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-quotation.webp)
 == Sales Order
 ![A Sales Order printed in the US Sales Tax Sales Order format with the Delivery Date, the Tax Analysis table, the totals and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-sales-order.webp)
+== Delivery Note
+![A Delivery Note printed in the US Sales Tax Delivery Note format with the Sales Order Ref., the transport details, the Warehouse column, the Tax Analysis table, the totals and the Received By lines](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-delivery-note.webp)
+== Return Receipt
+![A returned Delivery Note printed as a Return Receipt in the US Sales Tax Delivery Note format with Return Against, the negative quantity, the negative tax for each jurisdiction and the Received By lines](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-return-receipt.webp)
 == Sales Invoice
 ![A Sales Invoice printed in the US Sales Tax (Invoice, DN, CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-invoice-bullets.webp)
 == Credit Note
@@ -1011,14 +1032,15 @@ Each format becomes the default print format of its document, and **US Company L
 
 | Part | Shows |
 |---|---|
-| **Title** | The document type, for example **Quotation** or **Credit Note**, with its number. For an export, **EXPORT** shows below the title. |
+| **Title** | The document type, for example **Quotation**, **Delivery Note** or **Credit Note**, with its number. A returned delivery note shows **Return Receipt**, the US term for goods received back. For an export, **EXPORT** shows below the title. |
 | **Dates** | **Date**, and **Valid Till** on a quotation, **Delivery Date** on a sales order, or **Due Date** on an invoice. |
-| **References** | **Sales Invoice Ref.**, the original invoice of a credit note or a debit note. **Purchase Order No.**, when the document has one. |
+| **References** | **Sales Invoice Ref.**, the original invoice of a credit note or a debit note. **Purchase Order No.**, when the document has one. On a delivery note: **Sales Order Ref.**, **Return Against** on a return, and **Transporter**, **LR No.**, **LR Date** and **Vehicle No.** when they are filled. |
 | **Addresses** | **Ship From**, **Bill To** and **Ship To**, with the company Tax ID and the customer Tax ID. |
-| **Items** | The item description below the item name, when it is different from the name. |
+| **Items** | The item description below the item name, when it is different from the name. On a delivery note, **Batch / Serial No.** and **Warehouse** columns, when a line has them. |
 | **Tax Analysis** | The tax for each jurisdiction, and the tax status line, for example "Destination-based tax for {ship-to}". With no tax, it shows "Taxes are not applicable". |
 | **Totals** | A **Discount** row above **Grand Total**, for a cash or non-trade discount. A trade discount shows in the item **Discount** column. **In Words** shows below **Grand Total**. |
 | **Terms and Conditions** | Below the totals, when the document has terms. |
+| **Received By** | On a delivery note, lines for **Received By**, **Signature** and **Date**, for the customer to sign. |
 
 ## Build Your Own Format
 
@@ -1671,7 +1693,7 @@ These show in TaxJar Setup and on the TaxJar Settings form.
 
 ## Save Messages
 
-These show on a quotation, a sales order or a sales invoice.
+These show on a quotation, a sales order, a delivery note or a sales invoice.
 
 | Message | Cause | Fix |
 |---|---|---|
@@ -1791,6 +1813,7 @@ The TaxJar API Log records each request that the app sends to TaxJar, and each a
 | <Badge type="danger" text="error" /> | TaxJar did not accept the request, or the app could not reach TaxJar. |
 | <Badge type="warning" text="skipped" /> | The app did not send the request. **Error** gives the reason. |
 | <Badge type="info" text="reused" /> | The app kept the sales tax that was already on the document, and did not send a request. Refer to [Tax Computation](https://regional.frappe.io/usa/sales-tax/sales-tax/tax-computation#recalculation-rules). |
+| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Partial Delivery & Invoicing](https://regional.frappe.io/usa/sales-tax/sales-tax/tax-computation#partial-delivery-invoicing). |
 
 ::: info
 The app writes error entries in the background. A new error entry can take up to 15 minutes to show.
@@ -1858,7 +1881,7 @@ The **Other** section is closed by default. Click **Other** to open it.
 
 | Form | Field or Section | Holds |
 |---|---|---|
-| **Quotation, Sales Order, Sales Invoice** | **TaxJar** tab | The ship-from and ship-to addresses and the Tax Applicability Matrix. |
+| **Quotation, Sales Order, Delivery Note, Sales Invoice** | **TaxJar** tab | The ship-from and ship-to addresses and the Tax Applicability Matrix. |
 |  | **TaxJar Exemptions**, below **Net Total** | The exemption of one sale. |
 |  | **TaxJar Tax Breakdown**, below the totals | The tax for each jurisdiction. |
 | **Sales Invoice** | **TaxJar Status** in the sidebar | The sync status. |
