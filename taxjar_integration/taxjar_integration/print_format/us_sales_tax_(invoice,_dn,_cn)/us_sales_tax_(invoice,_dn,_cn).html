@@ -298,6 +298,12 @@
 		#}
 		{% elif is_exempt %}
 			{% set tj_source_line = tj.exemption_reason %}
+		{#
+			A military address (AA, AE, AP) has no tax under any nexus, so the
+			line says that rather than "Nexus not configured".
+		#}
+		{% elif tj.military_reason %}
+			{% set tj_source_line = _(tj.military_reason) %}
 		{% elif not doc.taxjar_has_nexus %}
 			{% set tj_source_line = _("Nexus not configured for {0}").format(state_label) %}
 		{% elif doc.taxjar_tax_source == "origin" %}

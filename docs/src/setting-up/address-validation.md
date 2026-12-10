@@ -20,8 +20,8 @@ The fields that an address needs vary based on the country.
 |---|:-:|---|
 | **Address Line 1** | ● | |
 | **City/Town** | ● | |
-| **State/Province** | ● | The full state name, for example California. |
-| **State Code (US)** | ● | The app fills it in from the state. When you select a code, the app fills in the state. |
+| **State/Province** | ● | The full state name, for example California. A territory or a military address uses its own name, for example Puerto Rico or Armed Forces Pacific. |
+| **State Code (US)** | ● | The app fills it in from the state. When you select a code, the app fills in the state. The list has the 50 states and DC, then the territories, then the military codes. |
 | **Postal Code** | ● | |
 | **Country** | ● | |
 
@@ -55,7 +55,7 @@ The app found the code from the state. You do not need to do anything.
 :::
 
 ::: warning Cannot find state code, please select from dropdown.
-For a US address, the state is not a US state name. Select the code in **State Code (US)**.
+For a US address, the state is not a US state, territory or military name. Select the code in **State Code (US)**.
 :::
 
 ::: info Cannot find region code, using fallback code.
@@ -63,6 +63,20 @@ For an address outside the US, no region matches the state. The app uses `XX`, w
 :::
 
 For an address outside the US, you can type a different region code. The app keeps your code when you change the state. For a US address, **State Code (US)** always changes with the state.
+
+### Territories and Military Addresses
+
+A US address can be in a territory or at a military post office. Enter it with **Country** set to United States, and select its code in **State Code (US)**.
+
+| Codes | Places | Sales tax |
+|---|---|---|
+| `PR` | Puerto Rico | TaxJar calculates it when Puerto Rico is a nexus region in your TaxJar account. |
+| `AS`, `FM`, `GU`, `MH`, `MP`, `PW`, `VI` | American Samoa, Federated States of Micronesia, Guam, Marshall Islands, Northern Mariana Islands, Palau, U.S. Virgin Islands | Only if the place is a nexus region in your TaxJar account. |
+| `AA`, `AE`, `AP` | Armed Forces Americas, Europe and Pacific (APO, FPO and DPO addresses) | None. No state taxes a sale to a military post office. |
+
+The app also knows other names for some of these places, for example "Virgin Islands, U.S." or "Armed Forces Middle East".
+
+A customer exemption applies to the 50 states and DC only, because an exemption certificate comes from a state.
 
 ### Addresses Made Before the Install
 

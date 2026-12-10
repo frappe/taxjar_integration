@@ -49,6 +49,15 @@ class TestBackfillAddressCodes(IntegrationTestCase):
 		# The Region Code is for addresses outside the United States only.
 		self.assertFalse(_codes(by_name).taxjar_region_code)
 
+	def test_a_military_or_territory_address_gets_its_code(self):
+		military = _make_address("Backfill AP", "United States", "Armed Forces Pacific", "96377")
+		territory = _make_address("Backfill PR", "United States", "Puerto Rico", "00901")
+
+		backfill_address_codes()
+
+		self.assertEqual(_codes(military).taxjar_state_code, "AP")
+		self.assertEqual(_codes(territory).taxjar_state_code, "PR")
+
 	def test_an_address_outside_the_us_gets_the_region_code(self):
 		gujarat = _make_address("Backfill GJ", "India", "Gujarat", "380001")
 
