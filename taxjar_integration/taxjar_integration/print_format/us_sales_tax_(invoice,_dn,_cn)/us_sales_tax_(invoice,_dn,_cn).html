@@ -130,7 +130,7 @@
 						{# A note names the invoice it corrects straight after its own number. #}
 						{% if (doc.is_return or doc.is_debit_note) and doc.return_against %}
 						<tr>
-							<td class="title">{{ _("Sales invoice Ref.") }}</td>
+							<td class="title">{{ _("Sales Invoice Ref.") }}</td>
 							<td class="info-text text-right">{{ doc.return_against }}</td>
 						</tr>
 						{% endif %}
