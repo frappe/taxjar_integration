@@ -1674,44 +1674,23 @@ def set_sales_tax(doc, method):
 	if not check_for_nexus(doc, tax_dict):
 		return
 
-	# TaxJar Settings' own modified timestamp rides along in the key so that
-	# saving Settings - a rotated API token, a Sandbox/Live switch, a changed
-	# tax account head - busts every cached result immediately. tax_dict never
-	# carries anything that identifies which credential produced it, so
-	# without this a stale success for the same cart/address (from before the
-	# token changed) would keep being served for up to five minutes with no
-	# call to TaxJar at all, silently masking a broken token.
-	# doc.company rides along too: company_config above resolves a distinct
-	# TaxJar credential per company, so two companies whose carts/addresses
-	# happen to produce an identical tax_dict must not share a cache entry -
-	# that would serve one company's document a tax result computed through
-	# the other company's TaxJar account.
-	settings_modified = frappe.db.get_single_value("TaxJar Settings", "modified")
-	fingerprint = hashlib.md5(
-		json.dumps(
-			{"tax_dict": tax_dict, "settings_modified": str(settings_modified), "company": doc.company},
-			sort_keys=True, default=str,
-		).encode()
-	).hexdigest()
+	fingerprint = tax_fingerprint(tax_dict, doc.company)
 
 	if _can_keep_stored_tax(doc, fingerprint, company_config):
 		log_taxjar_call(action="tax_for_order", status="reused", context=_ctx)
 		return
 
-	# The month rides along for the same reason _can_keep_stored_tax() checks
-	# it: an answer fetched at 23:58 on the last day of a month must not be
-	# served at 00:01 on the 1st, the day rates take effect.
-	cache_key = f"taxjar_tax:{today()[:7]}:{fingerprint}"
-	cached = frappe.cache().get_value(cache_key)
+	# Lines made from Sales Order lines take the Sales Order's answer, scaled to
+	# what this document carries, when that is the answer TaxJar would give.
+	from taxjar_integration.taxjar_integration.derived_tax import derive_tax_data
 
-	if cached is not None:
-		tax_data = cached
+	tax_data = derive_tax_data(doc, tax_dict, company_config)
+	if tax_data is not None:
+		log_taxjar_call(action="tax_for_order", status="derived",
+			context={**_ctx, "derived_from": tax_data.derived_from})
 	else:
-		tax_data = validate_tax_request(
-			tax_dict, company=doc.company, address_context=_get_address_context(doc)
-		)
-		if tax_data is not None:
-			frappe.cache().set_value(cache_key, tax_data, expires_in_sec=300)
+		tax_data = _ask_taxjar(doc, tax_dict, fingerprint)
+
 	if tax_data is not None and tax_data.amount_to_collect is not None:
 		# The totals are calculated once, below, with the new row in place.
 		_remove_taxjar_rows(doc, company_config, recalculate=False)
@@ -1743,7 +1722,9 @@ def set_sales_tax(doc, method):
 				doc.get("items")[idx].taxjar_tax_collectable = tc
 
 		_store_breakdown_data(tax_data, doc, usd_rate=usd_rate)
-		_record_tax_calculation(doc, fingerprint)
+		_record_tax_calculation(
+			doc, fingerprint, tax_request_hash(tax_dict, doc.company), getattr(tax_data, "derived_from", None)
+		)
 
 		# The payload itself, not usd_rate: the line amounts TaxJar answered
 		# about are in tax_dict, already converted, and are what its own
@@ -1784,6 +1765,59 @@ def set_sales_tax(doc, method):
 		capture_once("taxjar_first_tax_calculated", days_since_setup=days_since_setup())
 
 		_recalculate_totals(doc)
+
+
+def tax_fingerprint(tax_dict, company):
+	"""The hash a stored tax is kept by: the request, the settings and the company.
+
+	TaxJar Settings' own modified timestamp rides along so that saving Settings -
+	a rotated API token, a Sandbox/Live switch, a changed tax account head -
+	busts every cached result immediately. tax_dict never carries anything that
+	identifies which credential produced it, so without this a stale success
+	for the same cart/address would keep being served with no call to TaxJar,
+	silently masking a broken token.
+
+	The company rides along too: each company has its own TaxJar credential, so
+	two companies whose requests happen to match must not share an answer.
+	"""
+	settings_modified = frappe.db.get_single_value("TaxJar Settings", "modified")
+	return hashlib.md5(
+		json.dumps(
+			{"tax_dict": tax_dict, "settings_modified": str(settings_modified), "company": company},
+			sort_keys=True, default=str,
+		).encode()
+	).hexdigest()
+
+
+def tax_request_hash(tax_dict, company):
+	"""The hash of the request alone, without the settings.
+
+	A Delivery Note or invoice derives its tax from a Sales Order only when the
+	order would send TaxJar the same request today (see derived_tax.py). The
+	fingerprint cannot answer that: it changes each time TaxJar Settings is
+	saved, and the nightly nexus sync saves it.
+	"""
+	return hashlib.md5(
+		json.dumps({"tax_dict": tax_dict, "company": company}, sort_keys=True, default=str).encode()
+	).hexdigest()
+
+
+def _ask_taxjar(doc, tax_dict, fingerprint):
+	"""TaxJar's answer for tax_dict, from the five-minute cache or from a call."""
+	# The month rides along for the same reason _can_keep_stored_tax() checks
+	# it: an answer fetched at 23:58 on the last day of a month must not be
+	# served at 00:01 on the 1st, the day rates take effect.
+	cache_key = f"taxjar_tax:{today()[:7]}:{fingerprint}"
+	cached = frappe.cache().get_value(cache_key)
+	if cached is not None:
+		return cached
+
+	tax_data = validate_tax_request(
+		tax_dict, company=doc.company, address_context=_get_address_context(doc)
+	)
+	if tax_data is not None:
+		frappe.cache().set_value(cache_key, tax_data, expires_in_sec=300)
+	return tax_data
 
 
 def _address_country(address_name):
@@ -2076,6 +2110,11 @@ def _can_keep_stored_tax(doc, fingerprint, company_config):
 	"""
 	if getattr(doc, "taxjar_calc_fingerprint", None) != fingerprint:
 		return False
+	return stored_tax_is_current(doc, company_config)
+
+
+def stored_tax_is_current(doc, company_config):
+	"""Whether the stored answer is from this month and the TaxJar row still shows it."""
 	calc_date = getattr(doc, "taxjar_calc_date", None)
 	if not calc_date:
 		return False
@@ -2097,12 +2136,20 @@ def _can_keep_stored_tax(doc, fingerprint, company_config):
 	return abs(sum(flt(tax.tax_amount) for tax in rows) - flt(calculated)) < 0.5 * 10 ** -cint(precision)
 
 
-def _record_tax_calculation(doc, fingerprint):
-	"""Store what the tax on the document was calculated from, and when."""
+def _record_tax_calculation(doc, fingerprint, request_hash=None, derived_from=None):
+	"""Store what the tax on the document was calculated from, and when.
+
+	derived_from names the Sales Orders a derived tax came from. Empty means
+	TaxJar answered this document's own request.
+	"""
 	if hasattr(doc, "taxjar_calc_fingerprint"):
 		doc.taxjar_calc_fingerprint = fingerprint
+	if hasattr(doc, "taxjar_request_hash"):
+		doc.taxjar_request_hash = request_hash
 	if hasattr(doc, "taxjar_calc_date"):
 		doc.taxjar_calc_date = today()
+	if hasattr(doc, "taxjar_derived_from"):
+		doc.taxjar_derived_from = ", ".join(derived_from or [])
 
 
 def _clear_breakdown_data(doc):
@@ -2111,6 +2158,10 @@ def _clear_breakdown_data(doc):
 		doc.taxjar_calc_fingerprint = None
 	if hasattr(doc, "taxjar_calc_date"):
 		doc.taxjar_calc_date = None
+	if hasattr(doc, "taxjar_derived_from"):
+		doc.taxjar_derived_from = None
+	if hasattr(doc, "taxjar_request_hash"):
+		doc.taxjar_request_hash = None
 	if hasattr(doc, "taxjar_breakdown_json"):
 		doc.taxjar_breakdown_json = None
 	if hasattr(doc, "taxjar_freight_taxable"):

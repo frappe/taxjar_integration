@@ -3069,7 +3069,7 @@ class TestHideLegacyExemptFromSalesTax(UnitTestCase):
 
 class TestSetTaxesFieldDescription(UnitTestCase):
 
-	def test_sets_description_on_all_three_transaction_doctypes(self):
+	def test_sets_description_on_every_transaction_doctype(self):
 		from taxjar_integration.taxjar_integration.doctype.taxjar_settings.taxjar_settings import (
 			set_taxes_field_description,
 			_TAXES_FIELD_DESCRIPTION,
@@ -3077,9 +3077,9 @@ class TestSetTaxesFieldDescription(UnitTestCase):
 		with patch("taxjar_integration.taxjar_integration.doctype.taxjar_settings.taxjar_settings.make_property_setter") as mock_setter:
 			set_taxes_field_description()
 
-		self.assertEqual(mock_setter.call_count, 3)
+		self.assertEqual(mock_setter.call_count, 4)
 		doctypes = {c.args[0] for c in mock_setter.call_args_list}
-		self.assertEqual(doctypes, {"Quotation", "Sales Order", "Sales Invoice"})
+		self.assertEqual(doctypes, {"Quotation", "Sales Order", "Delivery Note", "Sales Invoice"})
 		for call in mock_setter.call_args_list:
 			self.assertEqual(call.args[1], "taxes")
 			self.assertEqual(call.args[2], "description")
@@ -13317,7 +13317,7 @@ class TestTaxBreakdownCustomFields(UnitTestCase):
 		return captured
 
 	def test_transaction_breakdown_fields_defined(self):
-		self.assertEqual(len(_TRANSACTION_BREAKDOWN_FIELDS), 7)
+		self.assertEqual(len(_TRANSACTION_BREAKDOWN_FIELDS), 9)
 		fieldnames = [f["fieldname"] for f in _TRANSACTION_BREAKDOWN_FIELDS]
 		self.assertIn("taxjar_breakdown_section", fieldnames)
 		self.assertIn("taxjar_breakdown_json", fieldnames)
@@ -13325,6 +13325,8 @@ class TestTaxBreakdownCustomFields(UnitTestCase):
 		self.assertIn("taxjar_freight_taxable_html", fieldnames)
 		self.assertIn("taxjar_breakdown_html", fieldnames)
 		self.assertIn("taxjar_calc_fingerprint", fieldnames)
+		self.assertIn("taxjar_derived_from", fieldnames)
+		self.assertIn("taxjar_request_hash", fieldnames)
 		self.assertIn("taxjar_calc_date", fieldnames)
 
 	def test_calculation_fields_are_copied_to_the_next_document(self):
@@ -19271,9 +19273,9 @@ class TestUninstall(UnitTestCase):
 		)
 		# Three call sites: one literal, two inside per-doctype loops.
 		self.assertEqual(call_count, 3)
-		# Which expand to eight setters across five doctypes.
-		self.assertEqual(len(_PROPERTY_SETTERS), 8)
-		self.assertEqual(len({dt for dt, _, _ in _PROPERTY_SETTERS}), 4)
+		# Which expand to nine setters across five doctypes.
+		self.assertEqual(len(_PROPERTY_SETTERS), 9)
+		self.assertEqual(len({dt for dt, _, _ in _PROPERTY_SETTERS}), 5)
 		self.assertIn(("Sales Invoice", "return_against", "no_copy"), _PROPERTY_SETTERS)
 
 	def test_property_setters_are_deleted_and_caches_cleared(self):
@@ -19291,7 +19293,7 @@ class TestUninstall(UnitTestCase):
 		)
 		# Deleting the setter is enough - core's own no_copy=1 comes back from
 		# the DocType JSON, so nothing should be writing a value back.
-		self.assertEqual(clear.call_count, 4)
+		self.assertEqual(clear.call_count, 5)
 
 	def test_tax_templates_are_handed_back_to_erpnext(self):
 		from taxjar_integration import uninstall
@@ -25391,7 +25393,7 @@ class TestDefaultPrintFormat(UnitTestCase):
 		get_doc = self._set()
 
 		rows = self._rows(get_doc)
-		self.assertEqual(set(rows), {"Sales Invoice", "Quotation", "Sales Order"})
+		self.assertEqual(set(rows), {"Sales Invoice", "Quotation", "Sales Order", "Delivery Note"})
 		for doctype, row in rows.items():
 			with self.subTest(doctype=doctype):
 				self.assertEqual(row["doctype"], "Property Setter")
@@ -25399,7 +25401,7 @@ class TestDefaultPrintFormat(UnitTestCase):
 				self.assertEqual(row["property"], "default_print_format")
 				self.assertEqual(row["value"], install.PRINT_FORMATS[doctype])
 		self.assertEqual(rows["Sales Invoice"]["value"], install.PRINT_FORMAT)
-		self.assertEqual(get_doc.return_value.insert.call_count, 3)
+		self.assertEqual(get_doc.return_value.insert.call_count, 4)
 		get_doc.return_value.insert.assert_called_with(ignore_permissions=True)
 
 	def test_the_upgrade_patch_leaves_the_sales_invoice_default_alone(self):
@@ -25413,6 +25415,26 @@ class TestDefaultPrintFormat(UnitTestCase):
 		self.assertEqual(set(doctypes), {"Quotation", "Sales Order"})
 
 		self.assertEqual(set(self._rows(self._set(doctypes=doctypes))), {"Quotation", "Sales Order"})
+
+	def test_the_delivery_note_patch_sets_only_the_delivery_note(self):
+		"""The earlier patches already ran for the other doctypes. A site that
+		cleared one of those defaults keeps it clear."""
+		from taxjar_integration.patches import set_delivery_note_print_format as patch_module
+
+		with patch.object(patch_module, "set_default_print_format") as set_default:
+			patch_module.execute()
+		doctypes = set_default.call_args.args[0]
+		self.assertEqual(set(doctypes), {"Delivery Note"})
+		self.assertEqual(set(self._rows(self._set(doctypes=doctypes))), {"Delivery Note"})
+
+	def test_the_delivery_note_patch_runs_after_the_model_sync(self):
+		"""The sync creates the Delivery Note print format; the patch needs it."""
+		import os
+
+		path = os.path.join(frappe.get_app_path("taxjar_integration"), "patches.txt")
+		with open(path) as f:
+			post = f.read().split("[post_model_sync]")[1]
+		self.assertIn("taxjar_integration.patches.set_delivery_note_print_format", post)
 
 	def test_the_upgrade_patch_runs_after_the_model_sync(self):
 		"""The sync creates the two print formats; the patch needs them."""
@@ -25469,7 +25491,7 @@ class TestDefaultPrintFormat(UnitTestCase):
 
 		root = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "print_format"))
 		shared = frappe.scrub(install.PRINT_FORMAT)
-		for doctype in ("Quotation", "Sales Order"):
+		for doctype in ("Quotation", "Sales Order", "Delivery Note"):
 			with self.subTest(doctype=doctype):
 				folder = frappe.scrub(install.PRINT_FORMATS[doctype])
 				with open(os.path.join(root, folder, f"{folder}.json")) as f:
@@ -25479,6 +25501,25 @@ class TestDefaultPrintFormat(UnitTestCase):
 				self.assertEqual(data["standard"], "Yes")
 				with open(os.path.join(root, folder, f"{folder}.html")) as f:
 					self.assertIn(f'{{% include "taxjar_integration/taxjar_integration/print_format/{shared}/{shared}.html" %}}', f.read())
+
+	def test_the_delivery_note_prints_its_own_rows_and_a_received_by_block(self):
+		"""A delivery note prints the Tax Analysis card like the others, and the
+		customer signs for the goods."""
+		import os
+
+		from taxjar_integration import install
+
+		shared = frappe.scrub(install.PRINT_FORMAT)
+		path = os.path.normpath(os.path.join(
+			os.path.dirname(__file__), "..", "..", "print_format", shared, f"{shared}.html",
+		))
+		with open(path) as f:
+			html = f.read()
+		self.assertIn("{% if show_tax_analysis or has_tax_data %}", html)
+		self.assertNotIn("(show_tax_analysis or has_tax_data) and not is_delivery_note", html)
+		self.assertIn('{{ _("Received By") }}', html)
+		self.assertIn('{{ _("Return Against") }}', html)
+		self.assertIn('{{ _("Sales Order Ref.") }}', html)
 
 	def test_the_rename_runs_before_the_model_sync(self):
 		"""After the sync, the new JSON would make a second record and leave

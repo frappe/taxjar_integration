@@ -641,6 +641,9 @@ def _make_status_fields(insert_after_tab, allow_on_submit=False):
 		("taxjar_addresses_section", "Section Break", "Addresses", None),
 		("taxjar_addresses_html", "HTML", None, None),
 		("taxjar_status_section", "Section Break", "Tax Applicability Matrix", None),
+		# Above the matrix cards: the tax came from a Sales Order with no TaxJar
+		# call (see derived_tax.py). Rendered by render_derived_from.
+		("taxjar_derived_from_html", "HTML", None, None),
 		("taxjar_status_html", "HTML", None, None),
 	]
 	result = []
@@ -657,6 +660,9 @@ def _make_status_fields(insert_after_tab, allow_on_submit=False):
 			d["default"] = default
 		if fieldtype == "Select" and fieldname == "taxjar_product_taxable":
 			d["options"] = "\nYes\nNo\nPartially"
+		if fieldname == "taxjar_derived_from_html":
+			# Shown only for a derived tax, so other documents keep no empty band.
+			d["depends_on"] = "eval: doc.taxjar_derived_from"
 		if fieldname == "taxjar_addresses_section":
 			# Neither address is stored until set_sales_tax has run, and it never
 			# does for a company outside the United States or one with sales tax
@@ -735,6 +741,25 @@ _TRANSACTION_BREAKDOWN_FIELDS = [
 		fieldname="taxjar_calc_date",
 		fieldtype="Date",
 		insert_after="taxjar_calc_fingerprint",
+		hidden=1,
+		read_only=1,
+	),
+	# The Sales Orders a derived tax was scaled from (see derived_tax.py), empty
+	# when TaxJar answered this request itself. Copied with the fingerprint, so
+	# an invoice that keeps a Delivery Note's tax also says where it came from.
+	dict(
+		fieldname="taxjar_derived_from",
+		fieldtype="Data",
+		insert_after="taxjar_calc_date",
+		hidden=1,
+		read_only=1,
+	),
+	# The request alone, without the settings, so a later document can tell that
+	# this one would still send TaxJar the same request (see derived_tax.py).
+	dict(
+		fieldname="taxjar_request_hash",
+		fieldtype="Data",
+		insert_after="taxjar_derived_from",
 		hidden=1,
 		read_only=1,
 	),
@@ -840,6 +865,7 @@ def get_custom_fields():
 		"Sales Invoice Item": _item_tax_fields(),
 		"Quotation Item": _item_tax_fields(),
 		"Sales Order Item": _item_tax_fields(),
+		"Delivery Note Item": _item_tax_fields(),
 		"Item": [
 			dict(
 				fieldname="taxjar_product_tax_category",
@@ -858,6 +884,13 @@ def get_custom_fields():
 			*_make_status_fields("taxjar_tab"),
 		],
 		"Sales Order": [
+			*_TRANSACTION_BREAKDOWN_FIELDS,
+			*_transaction_exemption_fields(),
+			dict(fieldname="taxjar_tab", fieldtype="Tab Break",
+				insert_after="company_contact_person", label="TaxJar"),
+			*_make_status_fields("taxjar_tab"),
+		],
+		"Delivery Note": [
 			*_TRANSACTION_BREAKDOWN_FIELDS,
 			*_transaction_exemption_fields(),
 			dict(fieldname="taxjar_tab", fieldtype="Tab Break",
@@ -1248,7 +1281,7 @@ def hide_legacy_exempt_from_sales_tax():
 		make_property_setter(doctype, "exempt_from_sales_tax", "hidden", "1", "Check")
 
 
-_TAXES_FIELD_DOCTYPES = ("Quotation", "Sales Order", "Sales Invoice")
+_TAXES_FIELD_DOCTYPES = ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")
 _TAXES_FIELD_DESCRIPTION = "Please save to fetch sales tax from TaxJar."
 
 

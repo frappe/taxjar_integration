@@ -584,3 +584,32 @@
 	border-bottom: none;
 	padding-bottom: 7px;
 }
+
+/*
+	Delivery note: the customer signs for the goods. Three lines, each with
+	its caption under it, after everything else on the page.
+*/
+.taxjar-received-by {
+	clear: both;
+	width: 100%;
+	margin-top: 50px;
+	border-collapse: separate;
+	border-spacing: 24px 0;
+	break-inside: avoid;
+	page-break-inside: avoid;
+}
+
+.taxjar-received-by td {
+	width: 33%;
+	padding-top: 40px;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+	color: #7c7c7c;
+}
+
+.taxjar-received-by-line {
+	border-top: 1px solid #171717;
+	margin-bottom: 4px;
+}
