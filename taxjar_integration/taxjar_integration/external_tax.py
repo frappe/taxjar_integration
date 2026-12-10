@@ -440,8 +440,9 @@ def classify_imported_rows(doc, company_config) -> ImportedRows:
 			result.fees.append(row)
 		else:
 			raise FilingHold(
-				_("\"{0}\" has no Account Type, so TaxJar does not know what this charge is. "
-				  "Please set its Account Type, then sync again.").format(account),
+				_('"{0}" has no Account Type, so TaxJar does not know what this charge is. Please set its Account Type, then sync again.').format(
+					account
+				),
 				action={"doctype": "Account", "name": account},
 			)
 	return result
@@ -651,8 +652,9 @@ def incomplete_address_hold(address):
 	"""An address with no country, state or ZIP Code that TaxJar can file to.
 	Amazon creates its addresses with no country."""
 	return FilingHold(
-		_("The address \"{0}\" has no Country, State or ZIP Code that TaxJar can file to. "
-		  "Complete the address, then sync again.").format(address),
+		_('The address "{0}" has no Country, State or ZIP Code that TaxJar can file to. Complete the address, then sync again.').format(
+			address
+		),
 		action={"doctype": "Address", "name": address},
 	)
 
