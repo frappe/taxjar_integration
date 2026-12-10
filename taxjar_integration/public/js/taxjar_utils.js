@@ -2726,12 +2726,17 @@ taxjar_integration.render_derived_from = function (frm) {
 };
 
 // In the alert a link has the colour of the text around it, so the underline on
-// hover is what says the order name is a link.
+// hover is what says the order name is a link. The border and the radius are
+// those of .taxjar-status-card, the cards below the alert.
 taxjar_integration._inject_derived_from_styles = function () {
 	if (document.getElementById("taxjar-derived-from-styles")) return;
 	const style = document.createElement("style");
 	style.id = "taxjar-derived-from-styles";
 	style.textContent = `
+		.taxjar-derived-from .es-alert[data-variant="outline"] {
+			border: 1px solid var(--border-color);
+			border-radius: var(--radius-lg);
+		}
 		.taxjar-derived-from a { text-decoration: none; }
 		.taxjar-derived-from a:hover { text-decoration: underline; }
 	`;
