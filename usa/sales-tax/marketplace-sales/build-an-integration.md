@@ -2,57 +2,37 @@
 
 # Build an Integration
 
-This page is for developers of apps that import marketplace sales into ERPNext, for example from Shopify, Amazon or Unicommerce. In every case on this page, the marketplace calculated the tax, and the site uses TaxJar for its sales tax. The page describes what the app must do so that the TaxJar app keeps the imported tax correct.
+This page is for developers of apps that import marketplace sales into ERPNext, for example from Shopify, Amazon or Unicommerce. In every case on this page, the marketplace calculated the tax, and the site uses TaxJar for its sales tax.
+
+The page has four parts: the contract that the TaxJar app guarantees, the recommended practices, the decisions that the integration makes, and the limits.
 
 ::: tip For Your Coding Agent
-Give your agent the [AGENTS.md of the app](repo:AGENTS.md#build-an-integration). Its Build an Integration section has the same rules as this page, in a form for agents.
+Give your agent the [AGENTS.md of the app](repo:AGENTS.md#build-an-integration). Its Build an Integration section has the same text as this page.
 :::
 
-## The Contract
+## Contract
 
-1. **Set two fields on the first document of the sale, before `insert`.** Refer to [Which Document Gets the Value](#which-document-gets-the-value).
-2. **Book sales tax on an account of type Tax.** Refer to [Tax Rows](#tax-rows).
-3. **Give each sale a shipping address with a country, a state and a ZIP code.** Refer to [Address](#address).
-4. **Save with `ignore_permissions`.** Refer to [Saving](#saving).
-5. **Make one Sales Invoice for each imported order.**
-6. **Set `is_return` and `return_against` on a refund.** Refer to [Credit Notes](#credit-notes).
-7. **Import no TaxJar code and patch no TaxJar function.** Read only the two fields on this page.
-8. **Add no row on the TaxJar tax account.** That row belongs to the TaxJar app.
+The TaxJar app guarantees these behaviours. They are the same on every site that has the fields.
 
-## Fields
+### The Two Fields
 
 | Field | Type | Values |
 |---|---|---|
-| `taxjar_tax_handling` | Select | `""`, `Calculated Elsewhere, Filed by ERPNext`, `Calculated and Filed Elsewhere` |
-| `taxjar_tax_handling_platform` | Data | The platform name, for example `Shopify`, `Amazon`, `eBay`, `Walmart`, `Etsy`, `TikTok Shop`, `Unicommerce`. Empty shows as "External Integration". |
+| `taxjar_tax_handling` | Select | `""` (TaxJar calculates the tax, as for a sale made in ERPNext), `Calculated Elsewhere, Filed by ERPNext`, `Calculated and Filed Elsewhere` |
+| `taxjar_tax_handling_platform` | Data | Any platform name. Empty shows as "External Integration". |
 
-The values are a fixed contract. Any other value stops the save with "Unknown Tax Handling". Use the platform names above when they fit, so that the filters and the counts group the same platform together.
+Any other value of `taxjar_tax_handling` stops the save with "Unknown Tax Handling".
 
-A site without the TaxJar app has no such fields, so check for the field first:
+With either value set, the TaxJar app keeps the integration's tax rows as they are, on every document of the sale. It adds no TaxJar row, and it asks TaxJar nothing.
 
-```python
-def set_tax_handling(doc, value, platform):
-	if doc.meta.has_field("taxjar_tax_handling"):
-		doc.taxjar_tax_handling = value
-		doc.taxjar_tax_handling_platform = platform
-```
+| Value | Sent to TaxJar | Sync Status of the Invoice |
+|---|---|---|
+| `Calculated Elsewhere, Filed by ERPNext` | The invoice, with the integration's tax. A cancel deletes it in TaxJar. | **Queued**, then **Synced**, or **Failed** with a message |
+| `Calculated and Filed Elsewhere` | Nothing, also on cancel | **Excluded** |
 
-## Which Value to Set
+### Which Document Gets the Value
 
-| The Marketplace | Value |
-|---|---|
-| Calculates the tax, but does not file it | `Calculated Elsewhere, Filed by ERPNext` |
-| Calculates and files the tax (Amazon, eBay, Walmart, the Shopify Shop app) | `Calculated and Filed Elsewhere` |
-| Is connected to TaxJar directly | `Calculated and Filed Elsewhere` |
-| Owns some lines of the order, and the seller owns the others | Split the order: one Sales Order for each. If you cannot split it, use `Calculated Elsewhere, Filed by ERPNext` with only the seller's tax rows. |
-
-The platforms give this fact for each order: Shopify `TaxLine.channelLiable`, Amazon `OrderItem.TaxCollection.Model`, eBay `lineItems[].ebayCollectAndRemitTaxes`. Walmart has no such field: decide by the ship-to state.
-
-## Which Document Gets the Value
-
-Set the value on the first document that your app makes. That is usually the Sales Order. For an app that makes the invoice directly, it is the Sales Invoice. A Quotation also takes the value.
-
-The other documents take the value from the document that they come from, and the value of that document always wins:
+The value can be set on a Quotation, a Sales Order, a Delivery Note or a Sales Invoice. A document takes the value of the document that it comes from, and that value wins over its own:
 
 | Document | Link That the App Reads |
 |---|---|
@@ -61,45 +41,96 @@ The other documents take the value from the document that they come from, and th
 | **Sales Invoice** | `items[].sales_order`, else `items[].delivery_note` |
 | **Credit note** | `return_against` |
 
-The ERPNext mappers set these links. If your app builds the documents itself, set the links.
+The ERPNext mappers set these links.
 
-## Tax Rows
+A new document keeps the value that it is created with, for any user. On a saved document, only Administrator, a user with the System Manager role, or a save with `ignore_permissions` can change the value. For another user, the server keeps the old value without an error and writes a log line. When the value changes from empty to a value, the app removes the tax row that it wrote itself.
 
-Write each charge of the marketplace as a row in **Sales Taxes and Charges**, with the charge type **Actual** and **Don't Recompute Tax** (`dont_recompute_tax`) set, so that ERPNext keeps your amount. The TaxJar app sorts each row by its account:
+### Tax Rows
+
+For a sale with `Calculated Elsewhere, Filed by ERPNext`, the app sorts each row by its account when it files the invoice:
 
 | Row | Sent to TaxJar As |
 |---|---|
-| **Account of type Tax** | The sales tax of the sale |
-| **The company's shipping account in TaxJar Setup** | Shipping |
+| **Account of type Tax, or the TaxJar tax account of the company** | The sales tax of the sale |
+| **The shipping account of the company in TaxJar Setup** | Shipping |
 | **Positive amount, account with another Account Type** | One extra line item, for example gift wrap |
-| **Negative amount** | Not sent. It is a marketplace fee to the seller. |
+| **Negative amount** | Not sent. The app reads it as a marketplace fee to the seller. |
 | **Positive amount, account with no Account Type** | Nothing. The filing is held until a user sets the Account Type. |
 
-Put a customer discount on the item rate or in **Additional Discount**, not in a tax row.
+The app spreads the sales tax over the line items that it sends to TaxJar, by the amount of each line.
 
-ERPNext keeps no tax for each item on a row with **Don't Recompute Tax**. So the TaxJar app spreads the sales tax over the items by their net amount, for the line items in TaxJar and for the share of each partial invoice.
+ERPNext copies an "Actual" row in full to every partial invoice of an order. The app files only each invoice's share, and the invoice that bills the rest of the order files what is left. The share of each item comes from the order's `item_wise_tax_details`. When that table has no rows for the tax, for example with `dont_recompute_tax`, the share comes from the net amount of each item.
 
-## Address
+TaxJar gets the date of the Sales Order as the date of the sale.
 
-The TaxJar app files the sale to one address, in this order:
+### Address
+
+For a sale with `Calculated Elsewhere, Filed by ERPNext`, the app files to the first of these addresses:
 
 1. The shipping address (`shipping_address_name`)
 2. The billing address (`customer_address`)
 3. The customer's address, when the customer has exactly one
 
-The address needs a country, a state and a ZIP code that TaxJar can file to. Set the shipping address on every sale. With no address, the filing is held, and a user must cancel and amend the invoice.
+The address needs a country, a state and a ZIP code. With no address, the filing is held, and a user must cancel and amend the invoice.
 
-## Saving
+### Credit Notes
 
-Save with `ignore_permissions=True`. A new document keeps the value that it is created with, so set the value before `insert`.
+A credit note files the returned share of what its original invoice filed. The app finds the original by `return_against`, else by the one submitted invoice of the same Sales Order. When the original is not in TaxJar yet, the credit note waits as **Queued** and syncs after the original.
 
-On a saved document, only Administrator, a user with the System Manager role, or a save with `ignore_permissions` can change the value. For another user, the server keeps the old value without an error and writes a log line.
+### Errors That Stop a Submit
 
-## Credit Notes
+| Title | Cause |
+|---|---|
+| **Unknown Tax Handling** | The value is not one of the three values. |
+| **Orders Need Separate Documents** | One invoice bills orders with different values. |
+| **Items Need Separate Documents** | An invoice of an order with a value has an item that is not on the order. |
 
-A refund is a Sales Invoice with `is_return` set and `return_against` set to the original invoice. It takes the value of the original invoice and files the returned share of what the original filed. Without `return_against`, the app looks for the one invoice of the same order. When it does not find exactly one, the filing is held.
+Missing filing data never stops a submit. The app holds the filing with a message instead. The messages are in [Failed Syncs](https://regional.frappe.io/usa/sales-tax/marketplace-sales/transaction-sync#failed-syncs).
+
+## Recommended Practices
+
+The app does not enforce these. Each one avoids a known problem.
+
+- **Check for the field first** with `doc.meta.has_field("taxjar_tax_handling")`. A site without the TaxJar app, or with an older version, does not have it.
+- **Set the value before `insert`.** Then no permission is needed, and every document made from it takes the value.
+- **Use a common platform name** when it fits: `Shopify`, `Amazon`, `eBay`, `Walmart`, `Etsy`, `TikTok Shop`, `Unicommerce`. The filters and the counts then group the same platform.
+- **Write each charge as an "Actual" row with `dont_recompute_tax` set.** Then ERPNext keeps the amount when it recalculates the document.
+- **Book tax, shipping and charges on accounts with an Account Type.** A row on an account with no type holds the filing.
+- **Set a shipping address** on a sale that ERPNext files. Without one, a user must cancel and amend the invoice.
+- **Use the ERPNext mappers**, or set the links in the table above. Without a link, a document does not take the value of its source.
+- **Set `return_against` on a refund.** Without it, the app must find the original by the order, and that fails when the order has more than one invoice.
+- **Put a customer discount on the item rate or in Additional Discount.** A negative tax row is read as a fee to the seller.
+- **Use only the fields on this page.** The functions and the other modules of the TaxJar app are internal, and they can change in any release.
+
+## Decisions for the Integration
+
+The integration decides these. The points below can help.
+
+- **Who files the tax.** A marketplace facilitator files the tax itself. A store files it through ERPNext and TaxJar, unless the store is also connected to TaxJar directly. In that case, TaxJar already has the sales, and `Calculated Elsewhere, Filed by ERPNext` sends each sale two times.
+- **Where the value comes from.** Who files can differ for each order, and some platforms give it on the order. A direct connection between the store and TaxJar does not show on the order. An integration can use the order data, a setting, or both.
+- **Orders with lines from two sides.** When the marketplace owns some lines and the seller owns the others, the document can hold only one value. The integration can split the order, or choose one value.
+- **When to set the value.** Before `insert` needs no permission. A later change needs one.
+
+Fields on the platform orders that may show who files the tax. We did not test them against the platform APIs:
+
+- Shopify: `TaxLine.channelLiable`
+- Amazon: `OrderItem.TaxCollection.Model`
+- eBay: `lineItems[].ebayCollectAndRemitTaxes`
+
+## Limits
+
+| Limit | Effect |
+|---|---|
+| **One value for each document** | An order cannot have two values. Split it, or choose one value. |
+| **The source document's value wins** | A Delivery Note or an invoice cannot have a value that differs from its source. |
+| **One value for each invoice** | One invoice cannot bill orders with different values. |
+| **Three values only** | No value means "TaxJar calculates in ERPNext, but ERPNext does not file". |
+| **Fixed rules for the tax rows** | A positive row on a typed account that is not Tax is always sent as a line item. |
+| **Fixed address order** | Shipping address, then billing address, then the customer's only address. |
 
 ## Example
+
+One possible import of an order. `tax_handling_for(order)` stands for the integration's own decision.
 
 ```python
 import frappe
@@ -137,39 +168,16 @@ def import_order(order):
 		],
 	})
 	if so.meta.has_field("taxjar_tax_handling"):
-		so.taxjar_tax_handling = (
-			"Calculated and Filed Elsewhere"
-			if order.marketplace_files_tax
-			else "Calculated Elsewhere, Filed by ERPNext"
-		)
+		so.taxjar_tax_handling = tax_handling_for(order)
 		so.taxjar_tax_handling_platform = "Shopify"
-	so.insert(ignore_permissions=True)
+	so.insert()
 	so.submit()
 
 	# The mapper sets items[].sales_order, so the invoice takes the value.
 	si = make_sales_invoice(so.name)
-	si.insert(ignore_permissions=True)
+	si.insert()
 	si.submit()
 ```
-
-## What the TaxJar App Guarantees
-
-- The tax rows stay as the integration wrote them, on every document of the sale. The app adds no TaxJar row and asks TaxJar nothing.
-- The value follows the sale, from the Quotation to the credit note.
-- Missing data does not stop the integration's submit. The filing is held with a message, and a user fixes it from the form.
-- A partial invoice files only its share of the order's tax. The invoice that bills the rest of the order files what is left.
-- `Calculated Elsewhere, Filed by ERPNext`: the invoice goes to **Queued**, then **Synced**, or **Failed** with a message. TaxJar gets the date of the Sales Order as the date of the sale. A cancel deletes the sale in TaxJar.
-- `Calculated and Filed Elsewhere`: the invoice is **Excluded**. Nothing is sent to TaxJar, also on cancel.
-
-## Errors That Stop a Submit
-
-| Title | Cause | Fix |
-|---|---|---|
-| **Unknown Tax Handling** | The value is not one of the three values | Write the exact value. |
-| **Orders Need Separate Documents** | One invoice bills orders with different values | Make one invoice for each order. |
-| **Items Need Separate Documents** | An invoice of an imported order has an item that is not on the order | Bill the item on its own invoice. |
-
-The messages that hold a filing, and their fixes, are in [Failed Syncs](https://regional.frappe.io/usa/sales-tax/marketplace-sales/transaction-sync#failed-syncs).
 
 ## Check Your Work
 
@@ -181,4 +189,4 @@ Use a test site with the TaxJar app in Sandbox mode.
 4. Submit an invoice of `Calculated and Filed Elsewhere`. Check that it is **Excluded** and that the API Log has no request for it.
 5. Make a partial invoice and a credit note. Check that each files only its share.
 
-An order without the value shows an orange strip on the form. Refer to [Unmarked Imported Sales](https://regional.frappe.io/usa/sales-tax/marketplace-sales/tax-computation#unmarked-imported-sales).
+An order without a value shows an orange strip on the form. Refer to [Unmarked Imported Sales](https://regional.frappe.io/usa/sales-tax/marketplace-sales/tax-computation#unmarked-imported-sales).
