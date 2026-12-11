@@ -1,1 +1,0 @@
-const s="/usa/sales-tax/pr-preview/pr-43/images/invoice-sales-tax.webp",a="/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-breakdown.webp",e="/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-matrix.webp";export{a as _,e as a,s as b};
