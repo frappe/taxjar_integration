@@ -32,6 +32,10 @@ TaxJar records the transaction on the **Posting Date**, and the invoice number i
 TaxJar records a refund against the original order. So a credit note must name its original invoice, and that invoice must be in TaxJar. Refer to [Credit notes](/sales-adjustments/credit-and-debit-notes#credit-note).
 :::
 
+### Imported Sales
+
+A sale imported from another app is sent with the tax of that app. Refer to [Marketplace Transaction Sync](/marketplace-sales/transaction-sync#what-is-sent-to-taxjar).
+
 ## Track the Sync
 
 1. Open the draft sales invoice.
@@ -105,6 +109,8 @@ The sync status tells you whether a document is in TaxJar. It shows as **TaxJar 
 |---|---|---|
 | **Submit to Sync** | The document is a draft. | Submit it to send it. |
 | **Queued** | The app sends the document now. | Wait. It usually takes less than one minute. |
+| **Queued**, "The original transaction {invoice} is not synced with TaxJar yet" | An imported credit note waits for its original invoice to sync. | Nothing. The credit note syncs right after the original. |
+| **Queued**, "The original transaction {invoice} failed to sync with TaxJar" | The original invoice of an imported credit note failed to sync. | Click **Open Original Invoice** in the hover, and fix and sync the original. The credit note then syncs on its own. |
 | **Synced** | The document is in TaxJar. Hover to see when it was sent. | Nothing. |
 | **Failed** | TaxJar did not accept the document. Hover to read the error. | Refer to [Resolve Failed Syncs](/transaction-sync/resolve-failed-syncs). |
 | **Excluded** | The app did not send the document. Hover to read the reason. | Check the reason in the **Exclusion Reasons** tab. |
@@ -121,6 +127,7 @@ The **Cancelled** label shows on the form. On the TaxJar Transaction Sync page, 
 | …submitted before the upgrade from TaxJar version 15. The check of whether TaxJar holds it has not run yet. | A version 15 invoice. | Click **Run the check**. Refer to [Upgrade from Version 15](/reference/upgrade-from-version-15). |
 | …submitted before the upgrade from TaxJar version 15. TaxJar does not hold it. | The check found that TaxJar does not hold it. | If it must be in TaxJar, click **TaxJar** → **Sync to TaxJar**. |
 | This transaction was removed from TaxJar. | Only invoices from older versions of the app show this. | Nothing. |
+| Sales tax was calculated and filed by {platform}, so this invoice is not sent to TaxJar. | The integration that imported the sale set **Calculated and Filed Elsewhere**. | Nothing. Refer to [Marketplace Tax Computation](/marketplace-sales/tax-computation). |
 
 In the export of the TaxJar Transaction Sync page, a reason that the app found from the current settings has the suffix "(current setting)".
 == Customer Sync Statuses

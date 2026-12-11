@@ -199,6 +199,20 @@ class TaxJarTransactionSync {
 				{ label: __("Export"), value: "Export" },
 			],
 		});
+
+		// Who calculated the tax (issue #38). The server reads the stored
+		// values, so they are sent untranslated and shown translated.
+		this.filter_tax_handling = this.add_filter({
+			fieldname: "tax_handling",
+			label: __("Tax Handling"),
+			fieldtype: "Select",
+			options: [
+				{ label: __("All"), value: "" },
+				{ label: __("Not Imported"), value: "TaxJar" },
+				{ label: __("Imported, Filed to TaxJar"), value: "Calculated Elsewhere, Filed by ERPNext" },
+				{ label: __("Imported, Not Filed"), value: "Calculated and Filed Elsewhere" },
+			],
+		});
 	}
 
 	// frappe.ui.form.make_control() directly, rather than page.add_field(),
@@ -378,6 +392,9 @@ class TaxJarTransactionSync {
 
 		const transaction_nature = this.filter_transaction_nature?.get_value();
 		if (transaction_nature) filters.transaction_nature = transaction_nature;
+
+		const tax_handling = this.filter_tax_handling?.get_value();
+		if (tax_handling) filters.tax_handling = tax_handling;
 
 		if (this.pre_upgrade) filters.pre_upgrade = 1;
 
@@ -637,6 +654,19 @@ class TaxJarTransactionSync {
 		// this. No hover: unlike every other state here, the pill is an
 		// instruction and complete in itself, and the form's matching sentence
 		// repeated down a whole tab of drafts would be noise.
+		// A draft whose integration says someone else files it is settled
+		// already: the form shows Excluded for it, and so does this page.
+		if (row.docstatus === 0 && row.taxjar_tax_handling === "Calculated and Filed Elsewhere") {
+			const info_text = taxjar_integration.exclusion_reason_text(
+				"Calculated and Filed Elsewhere",
+				false,
+				row.taxjar_tax_handling_platform
+			);
+			const pill = frappe.ui.badge.html({ label: __("Excluded"), theme: STATUS_COLORS.Excluded || "gray" });
+			return `${pill}<button type="button" class="taxjar-sync-icon taxjar-sync-trigger" data-info="${frappe.utils.escape_html(
+				info_text
+			)}">${frappe.utils.icon("info", "sm")}</button>`;
+		}
 		if (row.docstatus === 0) {
 			return frappe.ui.badge.html({ label: __("Submit to Sync"), theme: "amber" });
 		}
@@ -682,10 +712,14 @@ class TaxJarTransactionSync {
 		let info_action = null;
 		if (status === "Failed") {
 			info_text = row.taxjar_sync_error || __("Unknown error");
+		} else if (status === "Queued" && row.taxjar_sync_error) {
+			// An imported refund that waits for its original says which one.
+			info_text = row.taxjar_sync_error;
 		} else if (status === "Excluded") {
 			info_text = taxjar_integration.exclusion_reason_text(
 				row.taxjar_exclusion_reason,
-				row.taxjar_exclusion_reason_is_current
+				row.taxjar_exclusion_reason_is_current,
+				row.taxjar_tax_handling_platform
 			);
 			info_action = taxjar_integration.exclusion_reason_action(row.taxjar_exclusion_reason);
 		}

@@ -16,7 +16,8 @@ def slug(text):
 
 pages, anchors = {}, {}
 for p in SRC.rglob("*.md"):
-	if "parts" in p.relative_to(SRC).parts:
+	# public/ holds files served as they are: not pages.
+	if {"parts", "public"} & set(p.relative_to(SRC).parts):
 		continue
 	route = "/" + str(p.relative_to(SRC))[:-3]
 	route = "/" if route == "/index" else route

@@ -6,20 +6,50 @@ type: "explanation"
 
 # Tax Computation
 
-When you save a quotation, a sales order, a delivery note, a sales invoice, a credit note or a debit note, the app gets the sales tax from TaxJar. You do not click a button, and any user who can save the document gets the tax.
+When you save a quotation, a sales order, a delivery note, a sales invoice, a credit note or a debit note, the sales tax is fetched & applied automatically on your transactions inside ERPNext.
 
-```mermaid
-flowchart LR
-  A[You save the document] --> B[The app sends the data to TaxJar]
-  B --> C[TaxJar calculates the sales tax]
-  C --> D[The app fills in the Sales Tax row]
-```
+## How the Tax Is Calculated
 
-If the data did not change since the last calculation, the app keeps the tax. Refer to [Recalculation Rules](#recalculation-rules).
+<ol class="steps icons">
+<li data-icon="nexus"><details>
+<summary><h3 id="check-for-nexus">Check for Nexus</h3><span>Is there nexus in the ship-to state?</span></summary>
 
-## Quotes, Orders & Invoices
+TaxJar charges tax only in the states where you have nexus. A sale shipped to any other state has no tax.
 
-All six sales documents get sales tax when you save them. Only sales invoices, credit notes and debit notes go to TaxJar when you submit them. A delivery note gets the tax of the goods that it delivers, so that its print and its total are correct. It is never sent to TaxJar. Refer to [Syncing to TaxJar](/transaction-sync/syncing-to-taxjar).
+<UsNexusMap :nexus="['CA', 'AZ', 'NY']" />
+
+Refer to [Updating Your Nexus](/setting-up/updating-your-nexus).
+
+</details></li>
+<li data-icon="customer"><details>
+<summary><h3 id="check-for-customer-exemption">Check for Customer Exemption</h3><span>Is the customer, or this sale, exempt?</span></summary>
+
+<ExemptionCards kind="customer" />
+
+Refer to [Customer Tax Exemption](/tax-exemptions/customer-tax-exemption) and [Transaction Tax Exemption](/tax-exemptions/transaction-tax-exemption).
+
+</details></li>
+<li data-icon="product"><details>
+<summary><h3 id="check-for-product-exemption">Check for Product Exemption</h3><span>Does the state tax each item?</span></summary>
+
+<ExemptionCards kind="product" />
+
+Refer to [Item Tax Exemption](/tax-exemptions/item-tax-exemption).
+
+</details></li>
+<li data-icon="tax"><details>
+<summary><h3 id="sales-taxes-calculated">Sales Taxes Calculated</h3><span>TaxJar returns the tax, and the app adds it to the sale.</span></summary>
+
+TaxJar adds up the rates of the state, the county, the city and any special district. The app adds the tax to the sale.
+
+![The TaxJar Tax Breakdown of a Sales Invoice with the rate and the tax for the state, Cook County, the city of Chicago and a special district, and a total of 10.5%](/images/invoice-tax-breakdown.webp)
+
+</details></li>
+</ol>
+
+## Transaction Types
+
+All six sales documents get sales tax when you save them. The table below shows which ones go to TaxJar when you submit them.
 
 | Document | Tax on Save | Sent on Submit | Sent As |
 |---|:-:|:-:|---|
@@ -30,7 +60,9 @@ All six sales documents get sales tax when you save them. Only sales invoices, c
 | Credit Note | ● | ● | TaxJar Refund |
 | Debit Note | ● | ● | TaxJar Order |
 
-## Parameters for Tax
+## Dependent Fields
+
+Tax calculation is performed based on these field values, so you need to ensure these are accurate.
 
 | Data | Comes from |
 |---|---|
@@ -40,40 +72,91 @@ All six sales documents get sales tax when you save them. Only sales invoices, c
 | **Product tax category** | The **Product Tax Category** of each item. Refer to [Item Tax Exemption](/tax-exemptions/item-tax-exemption). |
 | **Shipping** | The rows on the company's shipping ledger account. |
 | **Other charges and discounts** | The other rows of the taxes table. Refer to [Additional Charges & Discounts](/sales-tax/additional-charges-and-discounts). |
-| **Exemption** | The exemption of the customer, or of the document. |
+| **Exemption** | The exemption of the [customer](/tax-exemptions/customer-tax-exemption), or of the [document](/tax-exemptions/transaction-tax-exemption). |
 | **Currency** | A document in another currency is converted to USD with the ERPNext exchange rate. TaxJar's answer is converted back. |
 
-## Taxability Checks
+## Tax Applicability Rules
 
-TaxJar charges sales tax only when all three answers are yes. The **TaxJar** tab of the document shows the three answers. Refer to [Verify Tax Applicability](/sales-tax/verify-tax-applicability).
+The **TaxJar** tab of a saved sale shows the result of the three [checks](#how-the-tax-is-calculated) as the **Tax Applicability Matrix**. TaxJar charges tax only when all three answers are yes.
 
-1. **Do you have nexus in the ship-to state?** If not, no tax.
-2. **Is the customer taxable?** An exempt customer, or a sale marked as exempt, pays no tax.
-3. **Is the product taxable?** The state may not tax the product tax category of an item.
+:::tabs
+== Nexus
+**Do you have a nexus here?**
 
-The state also decides which address gives the rate:
+- <Badge type="tip" text="Yes" /> You have nexus in the ship-to state.
+- <Badge type="danger" text="No" /> No nexus, so no tax.
+
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](/images/invoice-tax-matrix.webp)
+== Customer
+**Is the customer taxable?**
+
+- <Badge type="tip" text="Yes" /> The customer pays tax.
+- <Badge type="danger" text="No" /> The customer is exempt.
+- <Badge type="warning" text="Yes, but transaction is marked as exempt" /> This sale is exempt.
+
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](/images/invoice-tax-matrix.webp)
+== Product
+**Is the product taxable?**
+
+- <Badge type="tip" text="Yes" /> All items are taxable.
+- <Badge type="danger" text="No" /> No item is taxable.
+- <Badge type="warning" text="Partially" /> Some items are taxable.
+
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](/images/invoice-tax-matrix.webp)
+== Ship From & Ship To
+The address that sets the rate has the label **(Origin based tax)** or **(Destination based tax)**. The state decides which one:
 
 | State type | Rate of |
 |---|---|
 | **Origin-based** | The ship-from address |
 | **Destination-based** | The ship-to address |
 
-## Skipped Calculations
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](/images/invoice-tax-matrix.webp)
+:::
 
-In these cases, the app does not ask TaxJar. Every message and its fix is in [Messages & Errors](/troubleshoot/messages-and-errors).
+## Tax on Transactions
 
-| Case | Result |
+::: tip
+Save the document first. The tax and the breakdown show only after a save.
+:::
+
+::::tabs
+== Sales Tax Row
+![A submitted Sales Invoice with the status Unpaid, and the shipping row and the sales tax row in the Sales Taxes and Charges table](/images/invoice-sales-tax.webp)
+
+The app puts the tax in the **Sales Tax** row of **Sales Taxes and Charges**, on the TaxJar tax account.
+== Tax Breakdown
+![The TaxJar Tax Breakdown of a Sales Invoice with the rate and the tax for the state, Cook County, the city of Chicago and a special district, and a total of 10.5%](/images/invoice-tax-breakdown.webp)
+
+On the **Details** tab, below the totals, open **TaxJar Tax Breakdown**. The table shows the rate and the tax for the state, the county, the city and each special district. **Are shipping charges taxable?** shows whether the state taxes shipping.
+== No Tax
+![The TaxJar Tax Breakdown section of an exempt invoice with the reason that no tax is charged](/images/document-no-tax-reason.webp)
+
+When TaxJar charges no tax, **TaxJar Tax Breakdown** shows the reason in place of the table.
+
+| Reason on the form | Cause |
 |---|---|
-| **The ship-to country is not the United States** | An export. No US sales tax. |
-| **The document has no address** | No tax. The form asks for an address. |
-| **The company does not calculate tax** | No tax. **Compute Taxes on Sales** is off for the company in TaxJar Setup, or TaxJar is off for the site. |
-| **TaxJar cannot be reached** | The document saves without new tax, with an orange message. Save it again later. |
+| Wholesale customer is exempted from taxes, hence no taxes are charged. | The customer has a Wholesale exemption for the ship-to state. Government and Other show the same type of sentence. |
+| Wholesale transaction is exempted from taxes, hence no taxes are charged. | The document is marked as exempt with the reason Wholesale. |
+| None of the items are taxable in {ship-to}, hence no taxes are charged. | The state does not tax any item on the document. |
+| No sales tax applies in {ship-to}, hence no taxes are charged. | TaxJar returned no tax for another reason. |
 
-## Recalculation Rules
+For other causes, refer to [Missing Sales Tax](/troubleshoot/missing-sales-tax).
+::::
 
+## Tax on Marketplace Sales
+
+A sale imported from Shopify, Amazon or another app keeps the tax of that app. Refer to [Marketplace Tax Computation](/marketplace-sales/tax-computation).
+
+## Tax Reuse
+
+The app keeps the tax, and does not ask TaxJar again, in these two cases.
+
+:::tabs
+== Same Sale Saved Again
 The app keeps the sales tax, and does not ask TaxJar again, when all of these are true:
 
-- The data that TaxJar uses did not change. Refer to [Parameters for Tax](#parameters-for-tax).
+- The data that TaxJar uses did not change. Refer to [Dependent Fields](#dependent-fields).
 - The app calculated the tax in the current calendar month.
 - Nobody saved TaxJar Setup after the calculation.
 - The **Sales Tax** row still has the amount that TaxJar calculated.
@@ -81,9 +164,7 @@ The app keeps the sales tax, and does not ask TaxJar again, when all of these ar
 This applies when you save a document again, and when you make a sales order from a quotation or an invoice from an order. The new document keeps the tax of the source document, so one sale needs only one request to TaxJar.
 
 The app asks TaxJar again when one of these is not true. For example, if you change the tax amount, or add a second row on the sales tax account, the app asks TaxJar again.
-
-## Partial Delivery & Invoicing
-
+== Part of a Sales Order
 When a delivery note or a sales invoice delivers or bills only a part of a sales order, the app calculates the tax of that part from the sales order, and does not ask TaxJar. It uses the rate of each jurisdiction that TaxJar gave for each line of the order, and rounds the tax as TaxJar does. The **TaxJar** tab then says "Tax reused & calculated from Sales Order: SAL-ORD-…" above the Tax Applicability Matrix, with a link to the order.
 
 An invoice made from a delivery note with the same lines keeps the tax of the delivery note. So the sales order, the delivery note and the invoice always show the same tax for the same goods.
@@ -96,6 +177,7 @@ The app calculates the tax from the order only when all of these are true. Other
 - The document is in USD, and it is not a return or a debit note.
 - Neither document has other charges or discounts in its taxes table.
 - If the document has shipping, the lines come from one order, and TaxJar taxes the shipping of that order at the full rate on every line. Some states tax shipping in proportion to the taxable goods, so an order with taxable and exempt lines asks TaxJar.
+:::
 
 ::: info Why a new month gets a new calculation
 TaxJar always uses the rates of the day of the request, and most states and cities change rates on the first day of a month. In a new month, the app asks TaxJar again to get the current rates.

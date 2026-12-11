@@ -74,6 +74,9 @@ These show as the **Sync Error** of an invoice or a credit note. An error that e
 | TaxJar is temporarily unreachable, TaxJar is temporarily offline for maintenance, TaxJar took too long to respond, or TaxJar hit an internal server error | Nothing. The app tries again. |
 | TaxJar returned a response that could not be read… | Nothing. It is usually a short outage at TaxJar. The app tries again. |
 | No TaxJar payload could be built for this document - check the company's TaxJar configuration. | Check the company in TaxJar Setup. The app tries again. |
+| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Set the **Account Type** to **Tax**, or to the type of the charge, then sync again. |
+| This invoice has no address, please add an address to {customer}. / … please select one of the addresses of {customer}. | Click **Add Address** or **Select Address** in the hover. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice to sync it. |
+| This credit note names no original invoice… | Set **Return Against** on the credit note, then resync. |
 
 ### Sync Button Messages
 
@@ -82,6 +85,7 @@ These show as the **Sync Error** of an invoice or a credit note. An error that e
 | Invoice Not Submitted | Submit the invoice first. |
 | Check Before You Sync | The invoice is from version 15. Run the [upgrade check](/reference/upgrade-from-version-15#check-older-invoices) first. |
 | Filing Is Off | Turn on **Sync Transactions to TaxJar** for the company. |
+| Filed Elsewhere | Nothing. The marketplace or the channel's own TaxJar connection files this sale. |
 | TaxJar Sync Failed | Read the message below the title. |
 
 ## Credit Note Messages
@@ -92,6 +96,8 @@ These show as the **Sync Error** of an invoice or a credit note. An error that e
 | TaxJar: Missing Return Reference | Make the credit note from the original invoice: **Create** → **Return / Credit Note**. |
 | {customer} has no submitted invoice. | Submit an invoice for the customer, then make the credit note. |
 | Please select a Sales Invoice | Select the original invoice in the dialog. |
+| Orders Need Separate Documents | On the **TaxJar** tab, click **Choose Items to Keep**, or make one invoice for each Sales Order. Refer to [Items From Two Systems](/marketplace-sales/tax-computation#items-from-two-systems). |
+| Items Need Separate Documents | On the **TaxJar** tab, click **Keep {platform} Items**, or bill the item that has no Sales Order on its own invoice. |
 
 ## Customer Messages
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { HeadConfig, PageData, SiteConfig } from 'vitepress'
+import { repoFileUrl } from './repoLinks'
 
 // DOCS_URL is the public address of the docs, with its path, for example
 // https://regional.frappe.io/usa/sales-tax. A build with DOCS_URL is the public site:
@@ -120,6 +121,14 @@ export function writeDiscoveryFiles(siteConfig: SiteConfig, sidebar: SidebarGrou
 		}
 		index.push('')
 	}
+	// The rules for coding agents live in the repository's AGENTS.md, the one
+	// source for them.
+	index.push(
+		'## For Coding Agents',
+		'',
+		`- [AGENTS.md](${repoFileUrl('AGENTS.md')}): how the app works, the public contract for other apps, the rules for an app that imports marketplace sales, and how to change the app.`,
+		'',
+	)
 	fs.writeFileSync(path.join(outDir, 'llms.txt'), index.join('\n'))
 	fs.writeFileSync(path.join(outDir, 'llms-full.txt'), full.join('\n'))
 }

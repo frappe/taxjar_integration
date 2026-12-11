@@ -3,6 +3,7 @@ import { tabsMarkdownPlugin } from 'vitepress-plugin-tabs'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { markChanges } from './changes'
 import { imageLoading } from './images'
+import { repoLinks } from './repoLinks'
 import { base, indexable, pageHead, siteUrl, writeDiscoveryFiles } from './seo'
 
 // Cloudflare Web Analytics. It records each page change of the site by itself.
@@ -48,7 +49,6 @@ const sidebar = [
 		text: 'Sales Tax',
 		items: [
 			{ text: 'Tax Computation', link: '/sales-tax/tax-computation' },
-			{ text: 'Verify Tax Applicability', link: '/sales-tax/verify-tax-applicability' },
 			{ text: 'Additional Charges & Discounts', link: '/sales-tax/additional-charges-and-discounts' },
 			{ text: 'Print Format', link: '/sales-tax/print-format' },
 		],
@@ -79,6 +79,14 @@ const sidebar = [
 		text: 'Tax Return Filing',
 		items: [
 			{ text: 'Period Close & Filing', link: '/tax-return-filing/period-close-and-filing' },
+		],
+	},
+	{
+		text: 'Marketplace Sales',
+		items: [
+			{ text: 'Tax Computation', link: '/marketplace-sales/tax-computation' },
+			{ text: 'Transaction Sync', link: '/marketplace-sales/transaction-sync' },
+			{ text: 'Build an Integration', link: '/marketplace-sales/build-an-integration' },
 		],
 	},
 	{
@@ -134,6 +142,8 @@ export default withMermaid(defineConfig({
 			md.use(markChanges)
 			// Each image gets its size, and a rule for when it loads.
 			md.use(imageLoading)
+			// repo:<file> links open the file on GitHub, on the branch of this build.
+			md.use(repoLinks)
 		},
 	},
 	head: [
