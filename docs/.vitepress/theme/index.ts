@@ -2,6 +2,8 @@ import DefaultTheme from 'vitepress/theme'
 import { getScrollOffset, type Theme } from 'vitepress'
 import { enhanceAppWithTabs } from 'vitepress-plugin-tabs/client'
 import YouTubeVideo from './YouTubeVideo.vue'
+import UsNexusMap from './UsNexusMap.vue'
+import ExemptionCards from './ExemptionCards.vue'
 import './custom.css'
 
 // A link to a step of a collapsible {.steps} rail opens that step. The id is
@@ -41,6 +43,8 @@ export default {
 	extends: DefaultTheme,
 	enhanceApp({ app, router }) {
 		app.component('YouTubeVideo', YouTubeVideo)
+		app.component('UsNexusMap', UsNexusMap)
+		app.component('ExemptionCards', ExemptionCards)
 		enhanceAppWithTabs(app)
 		if (typeof window !== 'undefined') {
 			router.onAfterRouteChange = () => requestAnimationFrame(scrollToHashAfterImages)

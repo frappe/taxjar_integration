@@ -33,6 +33,27 @@ Find the category in the [TaxJar product tax codes](https://developers.taxjar.co
 A document keeps the category that the item had when you added it. A later change on the item does not change that document.
 :::
 
+## On a Sale
+
+TaxJar taxes each item by its category and the ship-to state. On the **TaxJar** tab, **Is the product taxable?** shows **Yes**, **No** or **Partially**. Refer to [Tax Applicability Rules](/sales-tax/tax-computation#tax-applicability-rules).
+
+::::tabs
+== Not Taxable
+
+An invoice with only cotton T-shirts (category **Clothing**) ships to New York, where clothing under $110 is exempt. **Is the product taxable?** shows **No**, and the invoice has no tax.
+
+![The TaxJar tab of a Sales Invoice shipped to New York, NY: the Tax Applicability Matrix shows Yes for nexus, Yes for the customer and No for the product](/images/invoice-product-not-taxable.webp)
+
+== Partially Taxable
+
+The same invoice with an office chair added ships to New York. Only the chair is taxable, so **Is the product taxable?** shows **Partially**, and the tax is on the chair only.
+
+![The TaxJar tab of a Sales Invoice shipped to New York, NY: the Tax Applicability Matrix shows Yes for nexus, Yes for the customer and Partially for the product](/images/invoice-product-partially-taxable.webp)
+
+::::
+
+The category does not change the tax of a sale imported from another app, because the platform calculated its tax. Refer to [Marketplace Tax Computation](/marketplace-sales/tax-computation).
+
 ## Update the Categories
 
 The app gets new categories from TaxJar each week. To get them now:

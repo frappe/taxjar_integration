@@ -275,6 +275,66 @@
 	stroke: var(--vp-c-brand-1) !important;
 }
 
+/* A rail with an icon in each circle in place of the number:
+   <ol class="steps icons"> and <li data-icon="nexus">. The circle stays the
+   li::before; the icon is the summary::before, drawn in the text colour with a
+   mask. Icons: Lucide (ISC license). */
+.vp-doc ol.steps.icons > li::before {
+	content: '';
+}
+
+/* Bigger circles than a numbered rail: 36px, with an 18px icon. The line
+   and the text move with them. */
+.vp-doc ol.steps.icons > li:has(> details) {
+	padding-left: 52px;
+}
+
+.vp-doc ol.steps.icons > li:has(> details)::before {
+	top: 4px;
+	width: 36px;
+	height: 36px;
+}
+
+.vp-doc ol.steps.icons > li:has(> details)::after {
+	left: 17px;
+	top: 44px;
+}
+
+.vp-doc ol.steps.icons > li > details > summary::before {
+	content: '';
+	position: absolute;
+	/* The summary is positioned, and the li has 52px of left padding: this
+	   puts the icon in the middle of the 36px circle. */
+	left: -43px;
+	top: 13px;
+	width: 18px;
+	height: 18px;
+	background-color: var(--vp-c-text-2);
+	-webkit-mask: var(--step-icon) center / contain no-repeat;
+	mask: var(--step-icon) center / contain no-repeat;
+	transition: background-color 0.2s;
+}
+
+.vp-doc ol.steps.icons > li > details[open] > summary::before {
+	background-color: var(--vp-c-bg);
+}
+
+.vp-doc ol.steps.icons > li[data-icon="nexus"] {
+	--step-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20%2010c0%204.993-5.539%2010.193-7.399%2011.799a1%201%200%200%201-1.202%200C9.539%2020.193%204%2014.993%204%2010a8%208%200%200%201%2016%200%22/%3E%3Cpath%20d%3D%22M12%207a3%203%200%201%200%200%206%203%203%200%201%200%200-6%22/%3E%3C/svg%3E");
+}
+
+.vp-doc ol.steps.icons > li[data-icon="customer"] {
+	--step-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M16%2021v-2a4%204%200%200%200-4-4H6a4%204%200%200%200-4%204v2%22/%3E%3Cpath%20d%3D%22M9%203a4%204%200%201%200%200%208%204%204%200%201%200%200-8%22/%3E%3Cpath%20d%3D%22m16%2011%202%202%204-4%22/%3E%3C/svg%3E");
+}
+
+.vp-doc ol.steps.icons > li[data-icon="product"] {
+	--step-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M11%2021.73a2%202%200%200%200%202%200l7-4A2%202%200%200%200%2021%2016V8a2%202%200%200%200-1-1.73l-7-4a2%202%200%200%200-2%200l-7%204A2%202%200%200%200%203%208v8a2%202%200%200%200%201%201.73z%22/%3E%3Cpath%20d%3D%22M12%2022V12%22/%3E%3Cpath%20d%3D%22m3.3%207%207.703%204.734a2%202%200%200%200%201.994%200L20.7%207%22/%3E%3Cpath%20d%3D%22m7.5%204.27%209%205.15%22/%3E%3C/svg%3E");
+}
+
+.vp-doc ol.steps.icons > li[data-icon="tax"] {
+	--step-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%202v20l2-1%202%201%202-1%202%201%202-1%202%201%202-1%202%201V2l-2%201-2-1-2%201-2-1-2%201-2-1-2%201Z%22/%3E%3Cpath%20d%3D%22M16%208h-6a2%202%200%201%200%200%204h4a2%202%200%201%201%200%204H8%22/%3E%3Cpath%20d%3D%22M12%2017.5v-11%22/%3E%3C/svg%3E");
+}
+
 /* The title of a ::: tip with no title: a light bulb (Lucide "lightbulb"),
    in the tip colour. See tipLabel in config.mts. */
 .custom-block .tip-icon {
