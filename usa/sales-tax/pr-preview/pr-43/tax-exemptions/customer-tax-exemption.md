@@ -39,6 +39,16 @@ The section shows the type and the exempt regions, and the app sends the exempti
 ![The Tax tab of an exempt customer with Exempted Wholesale, two US states, two Canadian provinces, and TaxJar Sync Status Synced](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/customer-exemption-applied.webp)
 ::::
 
+## On a Sale
+
+The exemption applies when the ship-to address of a quote, order or invoice is in an exempt region:
+
+- The sale has no sales tax. On the **TaxJar** tab, **Is the customer taxable?** shows **No**. Refer to [Tax Applicability Rules](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-applicability-rules).
+- **TaxJar Tax Breakdown** shows the reason, for example "Wholesale customer is exempted from taxes, hence no taxes are charged."
+- The app fills in and locks the exemption fields of the document. Refer to [Locked Fields](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/transaction-tax-exemption#locked-fields).
+
+An exemption does not change a sale imported from another app, because the platform calculated its tax. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation).
+
 ## Bulk Exemption
 
 ::::tabs

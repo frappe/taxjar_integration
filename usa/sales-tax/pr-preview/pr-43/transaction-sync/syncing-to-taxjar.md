@@ -28,6 +28,10 @@ TaxJar records the transaction on the **Posting Date**, and the invoice number i
 TaxJar records a refund against the original order. So a credit note must name its original invoice, and that invoice must be in TaxJar. Refer to [Credit notes](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-adjustments/credit-and-debit-notes#credit-note).
 :::
 
+### Imported Sales
+
+A sale imported from another app is sent with the tax of that app. Refer to [Marketplace Transaction Sync](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync#what-is-sent-to-taxjar).
+
 ## Track the Sync
 
 1. Open the draft sales invoice.
@@ -119,7 +123,7 @@ The **Cancelled** label shows on the form. On the TaxJar Transaction Sync page, 
 | …submitted before the upgrade from TaxJar version 15. The check of whether TaxJar holds it has not run yet. | A version 15 invoice. | Click **Run the check**. Refer to [Upgrade from Version 15](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/reference/upgrade-from-version-15). |
 | …submitted before the upgrade from TaxJar version 15. TaxJar does not hold it. | The check found that TaxJar does not hold it. | If it must be in TaxJar, click **TaxJar** → **Sync to TaxJar**. |
 | This transaction was removed from TaxJar. | Only invoices from older versions of the app show this. | Nothing. |
-| Sales tax was calculated and filed by {platform}, so this invoice is not sent to TaxJar. | The integration that imported the sale set **Calculated and Filed Elsewhere**. | Nothing. Refer to [Imported Sales & Marketplaces](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/imported-sales). |
+| Sales tax was calculated and filed by {platform}, so this invoice is not sent to TaxJar. | The integration that imported the sale set **Calculated and Filed Elsewhere**. | Nothing. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation). |
 
 In the export of the TaxJar Transaction Sync page, a reason that the app found from the current settings has the suffix "(current setting)".
 == Customer Sync Statuses

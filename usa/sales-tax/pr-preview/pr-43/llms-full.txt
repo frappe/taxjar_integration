@@ -818,20 +818,50 @@ Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-
 
 # Tax Computation
 
-When you save a quotation, a sales order, a delivery note, a sales invoice, a credit note or a debit note, the app gets the sales tax from TaxJar. You do not click a button, and any user who can save the document gets the tax.
+When you save a quotation, a sales order, a delivery note, a sales invoice, a credit note or a debit note, the sales tax is fetched & applied automatically on your transactions inside ERPNext.
 
-```mermaid
-flowchart LR
-  A[You save the document] --> B[The app sends the data to TaxJar]
-  B --> C[TaxJar calculates the sales tax]
-  C --> D[The app fills in the Sales Tax row]
-```
+## How the Tax Is Calculated
 
-If the data did not change since the last calculation, the app keeps the tax. Refer to [Recalculation Rules](#recalculation-rules).
+<ol class="steps icons">
+<li data-icon="nexus"><details>
+<summary><h3 id="check-for-nexus">Check for Nexus</h3><span>Is there nexus in the ship-to state?</span></summary>
 
-## Quotes, Orders & Invoices
+TaxJar charges tax only in the states where you have nexus. A sale shipped to any other state has no tax.
 
-All six sales documents get sales tax when you save them. Only sales invoices, credit notes and debit notes go to TaxJar when you submit them. A delivery note gets the tax of the goods that it delivers, so that its print and its total are correct. It is never sent to TaxJar. Refer to [Syncing to TaxJar](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/transaction-sync/syncing-to-taxjar).
+<UsNexusMap :nexus="['CA', 'AZ', 'NY']" />
+
+Refer to [Updating Your Nexus](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/setting-up/updating-your-nexus).
+
+</details></li>
+<li data-icon="customer"><details>
+<summary><h3 id="check-for-customer-exemption">Check for Customer Exemption</h3><span>Is the customer, or this sale, exempt?</span></summary>
+
+<ExemptionCards kind="customer" />
+
+Refer to [Customer Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/customer-tax-exemption) and [Transaction Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/transaction-tax-exemption).
+
+</details></li>
+<li data-icon="product"><details>
+<summary><h3 id="check-for-product-exemption">Check for Product Exemption</h3><span>Does the state tax each item?</span></summary>
+
+<ExemptionCards kind="product" />
+
+Refer to [Item Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/item-tax-exemption).
+
+</details></li>
+<li data-icon="tax"><details>
+<summary><h3 id="sales-taxes-calculated">Sales Taxes Calculated</h3><span>TaxJar returns the tax, and the app adds it to the sale.</span></summary>
+
+TaxJar adds up the rates of the state, the county, the city and any special district. The app adds the tax to the sale.
+
+![The TaxJar Tax Breakdown of a Sales Invoice with the rate and the tax for the state, Cook County, the city of Chicago and a special district, and a total of 10.5%](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-breakdown.webp)
+
+</details></li>
+</ol>
+
+## Transaction Types
+
+All six sales documents get sales tax when you save them. The table below shows which ones go to TaxJar when you submit them.
 
 | Document | Tax on Save | Sent on Submit | Sent As |
 |---|:-:|:-:|---|
@@ -842,7 +872,9 @@ All six sales documents get sales tax when you save them. Only sales invoices, c
 | Credit Note | ● | ● | TaxJar Refund |
 | Debit Note | ● | ● | TaxJar Order |
 
-## Parameters for Tax
+## Dependent Fields
+
+Tax calculation is performed based on these field values, so you need to ensure these are accurate.
 
 | Data | Comes from |
 |---|---|
@@ -852,40 +884,91 @@ All six sales documents get sales tax when you save them. Only sales invoices, c
 | **Product tax category** | The **Product Tax Category** of each item. Refer to [Item Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/item-tax-exemption). |
 | **Shipping** | The rows on the company's shipping ledger account. |
 | **Other charges and discounts** | The other rows of the taxes table. Refer to [Additional Charges & Discounts](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/additional-charges-and-discounts). |
-| **Exemption** | The exemption of the customer, or of the document. |
+| **Exemption** | The exemption of the [customer](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/customer-tax-exemption), or of the [document](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/transaction-tax-exemption). |
 | **Currency** | A document in another currency is converted to USD with the ERPNext exchange rate. TaxJar's answer is converted back. |
 
-## Taxability Checks
+## Tax Applicability Rules
 
-TaxJar charges sales tax only when all three answers are yes. The **TaxJar** tab of the document shows the three answers. Refer to [Verify Tax Applicability](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/verify-tax-applicability).
+The **TaxJar** tab of a saved sale shows the result of the three [checks](#how-the-tax-is-calculated) as the **Tax Applicability Matrix**. TaxJar charges tax only when all three answers are yes.
 
-1. **Do you have nexus in the ship-to state?** If not, no tax.
-2. **Is the customer taxable?** An exempt customer, or a sale marked as exempt, pays no tax.
-3. **Is the product taxable?** The state may not tax the product tax category of an item.
+:::tabs
+== Nexus
+**Do you have a nexus here?**
 
-The state also decides which address gives the rate:
+- <Badge type="tip" text="Yes" /> You have nexus in the ship-to state.
+- <Badge type="danger" text="No" /> No nexus, so no tax.
+
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-matrix.webp)
+== Customer
+**Is the customer taxable?**
+
+- <Badge type="tip" text="Yes" /> The customer pays tax.
+- <Badge type="danger" text="No" /> The customer is exempt.
+- <Badge type="warning" text="Yes, but transaction is marked as exempt" /> This sale is exempt.
+
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-matrix.webp)
+== Product
+**Is the product taxable?**
+
+- <Badge type="tip" text="Yes" /> All items are taxable.
+- <Badge type="danger" text="No" /> No item is taxable.
+- <Badge type="warning" text="Partially" /> Some items are taxable.
+
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-matrix.webp)
+== Ship From & Ship To
+The address that sets the rate has the label **(Origin based tax)** or **(Destination based tax)**. The state decides which one:
 
 | State type | Rate of |
 |---|---|
 | **Origin-based** | The ship-from address |
 | **Destination-based** | The ship-to address |
 
-## Skipped Calculations
+![The TaxJar tab of a submitted Sales Invoice with Ship From Los Angeles, Ship To Chicago with destination based tax, and the three Yes cards of the Tax Applicability Matrix](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-matrix.webp)
+:::
 
-In these cases, the app does not ask TaxJar. Every message and its fix is in [Messages & Errors](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/troubleshoot/messages-and-errors).
+## Tax on Transactions
 
-| Case | Result |
+::: tip
+Save the document first. The tax and the breakdown show only after a save.
+:::
+
+::::tabs
+== Sales Tax Row
+![A submitted Sales Invoice with the status Unpaid, and the shipping row and the sales tax row in the Sales Taxes and Charges table](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-sales-tax.webp)
+
+The app puts the tax in the **Sales Tax** row of **Sales Taxes and Charges**, on the TaxJar tax account.
+== Tax Breakdown
+![The TaxJar Tax Breakdown of a Sales Invoice with the rate and the tax for the state, Cook County, the city of Chicago and a special district, and a total of 10.5%](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-tax-breakdown.webp)
+
+On the **Details** tab, below the totals, open **TaxJar Tax Breakdown**. The table shows the rate and the tax for the state, the county, the city and each special district. **Are shipping charges taxable?** shows whether the state taxes shipping.
+== No Tax
+![The TaxJar Tax Breakdown section of an exempt invoice with the reason that no tax is charged](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/document-no-tax-reason.webp)
+
+When TaxJar charges no tax, **TaxJar Tax Breakdown** shows the reason in place of the table.
+
+| Reason on the form | Cause |
 |---|---|
-| **The ship-to country is not the United States** | An export. No US sales tax. |
-| **The document has no address** | No tax. The form asks for an address. |
-| **The company does not calculate tax** | No tax. **Compute Taxes on Sales** is off for the company in TaxJar Setup, or TaxJar is off for the site. |
-| **TaxJar cannot be reached** | The document saves without new tax, with an orange message. Save it again later. |
+| Wholesale customer is exempted from taxes, hence no taxes are charged. | The customer has a Wholesale exemption for the ship-to state. Government and Other show the same type of sentence. |
+| Wholesale transaction is exempted from taxes, hence no taxes are charged. | The document is marked as exempt with the reason Wholesale. |
+| None of the items are taxable in {ship-to}, hence no taxes are charged. | The state does not tax any item on the document. |
+| No sales tax applies in {ship-to}, hence no taxes are charged. | TaxJar returned no tax for another reason. |
 
-## Recalculation Rules
+For other causes, refer to [Missing Sales Tax](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/troubleshoot/missing-sales-tax).
+::::
 
+## Tax on Marketplace Sales
+
+A sale imported from Shopify, Amazon or another app keeps the tax of that app. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation).
+
+## Tax Reuse
+
+The app keeps the tax, and does not ask TaxJar again, in these two cases.
+
+:::tabs
+== Same Sale Saved Again
 The app keeps the sales tax, and does not ask TaxJar again, when all of these are true:
 
-- The data that TaxJar uses did not change. Refer to [Parameters for Tax](#parameters-for-tax).
+- The data that TaxJar uses did not change. Refer to [Dependent Fields](#dependent-fields).
 - The app calculated the tax in the current calendar month.
 - Nobody saved TaxJar Setup after the calculation.
 - The **Sales Tax** row still has the amount that TaxJar calculated.
@@ -893,9 +976,7 @@ The app keeps the sales tax, and does not ask TaxJar again, when all of these ar
 This applies when you save a document again, and when you make a sales order from a quotation or an invoice from an order. The new document keeps the tax of the source document, so one sale needs only one request to TaxJar.
 
 The app asks TaxJar again when one of these is not true. For example, if you change the tax amount, or add a second row on the sales tax account, the app asks TaxJar again.
-
-## Partial Delivery & Invoicing
-
+== Part of a Sales Order
 When a delivery note or a sales invoice delivers or bills only a part of a sales order, the app calculates the tax of that part from the sales order, and does not ask TaxJar. It uses the rate of each jurisdiction that TaxJar gave for each line of the order, and rounds the tax as TaxJar does. The **TaxJar** tab then says "Tax reused & calculated from Sales Order: SAL-ORD-…" above the Tax Applicability Matrix, with a link to the order.
 
 An invoice made from a delivery note with the same lines keeps the tax of the delivery note. So the sales order, the delivery note and the invoice always show the same tax for the same goods.
@@ -908,59 +989,11 @@ The app calculates the tax from the order only when all of these are true. Other
 - The document is in USD, and it is not a return or a debit note.
 - Neither document has other charges or discounts in its taxes table.
 - If the document has shipping, the lines come from one order, and TaxJar taxes the shipping of that order at the full rate on every line. Some states tax shipping in proportion to the taxable goods, so an order with taxable and exempt lines asks TaxJar.
+:::
 
 ::: info Why a new month gets a new calculation
 TaxJar always uses the rates of the day of the request, and most states and cities change rates on the first day of a month. In a new month, the app asks TaxJar again to get the current rates.
 :::
-
----
-
-Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/verify-tax-applicability
-
-# Verify Tax Applicability
-
-Each saved quote, order and invoice shows how TaxJar arrived at its sales tax: why tax applies, which address sets the rate, and the tax for each jurisdiction.
-
-::: tip
-Save the document first. The tax and the breakdown show only after a save.
-:::
-
-::::tabs
-== Tax Applicability Matrix
-![The TaxJar tab of a Sales Invoice with the Ship From and Ship To addresses and the three cards of the Tax Applicability Matrix](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/document-tax-matrix.webp)
-
-Open the document, and click the **TaxJar** tab.
-
-**Ship From** and **Ship To** show the two addresses. The address that sets the rate has the label **(Origin based tax)** or **(Destination based tax)**.
-
-| Card | Answer | Meaning |
-|---|---|---|
-| **Do you have a nexus here?** | <Badge type="tip" text="Yes" /> | You have nexus in the ship-to state. |
-|  | <Badge type="danger" text="No" /> | You have no nexus there, so there is no tax. |
-| **Is the customer taxable?** | <Badge type="tip" text="Yes" /> | The customer pays sales tax. |
-|  | <Badge type="danger" text="No" /> | The customer is exempt. |
-|  | <Badge type="warning" text="Yes, but transaction is marked as exempt" /> | The customer pays tax, but this sale is exempt. |
-| **Is the product taxable?** | <Badge type="tip" text="Yes" /> | All items are taxable. |
-|  | <Badge type="danger" text="No" /> | No item is taxable. |
-|  | <Badge type="warning" text="Partially" /> | Only some items are taxable. |
-
-On the **Details** tab, below the totals, open **TaxJar Tax Breakdown**.
-
-The table shows the rate and the tax for the state, the county, the city and each special district. **Are shipping charges taxable?** shows whether the state taxes shipping.
-== Missing or Wrong Tax
-![The TaxJar Tax Breakdown section of an exempt invoice with the reason that no tax is charged](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/document-no-tax-reason.webp)
-
-When TaxJar charged no tax, **TaxJar Tax Breakdown** shows the reason in place of the table.
-
-| Reason on the form | Cause |
-|---|---|
-| Wholesale customer is exempted from taxes, hence no taxes are charged. | The customer has a Wholesale exemption for the ship-to state. Government and Other show the same type of sentence. |
-| Wholesale transaction is exempted from taxes, hence no taxes are charged. | The document is marked as exempt with the reason Wholesale. |
-| None of the items are taxable in {ship-to}, hence no taxes are charged. | The state does not tax any item on the document. |
-| No sales tax applies in {ship-to}, hence no taxes are charged. | TaxJar returned no tax for another reason. |
-
-For other causes, refer to [Missing Sales Tax](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/troubleshoot/missing-sales-tax).
-::::
 
 ---
 
@@ -1054,6 +1087,7 @@ Each format becomes the default print format of its document, and **US Company L
 | **Addresses** | **Ship From**, **Bill To** and **Ship To**, with the company Tax ID and the customer Tax ID. |
 | **Items** | The item description below the item name, when it is different from the name. On a delivery note, **Batch / Serial No.** and **Warehouse** columns, when a line has them. |
 | **Tax Analysis** | The tax for each jurisdiction, and the tax status line, for example "Destination-based tax for {ship-to}". With no tax, it shows "Taxes are not applicable". |
+| **Imported Tax** | On a sale with tax from another app, the imported tax is the tax line, with "Sales tax calculated by {platform}", or "Sales tax calculated and collected by {platform}" when the platform files the tax. |
 | **Totals** | A **Discount** row above **Grand Total**, for a cash or non-trade discount. A trade discount shows in the item **Discount** column. **In Words** shows below **Grand Total**. |
 | **Terms and Conditions** | Below the totals, when the document has terms. |
 | **Received By** | On a delivery note, lines for **Received By**, **Signature** and **Date**, for the customer to sign. |
@@ -1081,71 +1115,6 @@ Quotations, sales orders and sales invoices have the same TaxJar fields. The cop
 
 ::: info App updates
 App updates change only the app's own format. Your copy keeps your changes, but it does not get the updates of the app's format.
-:::
-
----
-
-Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/imported-sales
-
-# Imported Sales & Marketplaces
-
-An integration (Shopify, Amazon, Unicommerce or another app) imports a sale with the tax that the platform already charged. **Tax Handling** on the document tells the app who calculated that tax. The app then keeps the tax as it is and never calculates it again.
-
-## Tax Handling
-
-The integration marks the first document of the sale, usually the Sales Order. The **TaxJar** tab then shows a **Tax Handling** card with two halves: **Calculated By** (the platform, and the order it came from) and **Filed By** ("ERPNext via TaxJar", or the platform when it files the tax itself). Hover the info icon for the details. Native sales keep the usual TaxJar cards.
-
-| Filed By, on the TaxJar Tab | TaxJar Calculates | Filed to TaxJar | Use for |
-|---|---|---|---|
-| (no Tax Handling card) | Yes | Yes, if the company syncs | Sales that you make in ERPNext |
-| ERPNext via TaxJar | No | Yes, with the imported tax | A store where you collect the tax and the store is not connected to TaxJar, for example your own Shopify store |
-| The platform | No | No | A marketplace that collects and remits the tax (Amazon, eBay, Walmart, the Shopify Shop app), or any channel that is connected to TaxJar directly |
-
-::: warning A channel connected to TaxJar directly
-TaxJar already imports its sales. The integration must mark its sales as not filed, or TaxJar receives each sale two times. Refer to [Build an Integration](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/reference/build-an-integration).
-:::
-
-## What the App Does
-
-- **Tax rows:** the app keeps the integration's rows. It adds no TaxJar row, and it asks TaxJar nothing when you save.
-- **The sale's documents:** the Delivery Note, the Sales Invoice and the credit note take **Tax Handling** from the document that they come from. The value of that document always wins.
-- **The form:** the message strip says who calculated the tax, for example "Sales tax was calculated by Shopify." The TaxJar tab shows the **Tax Handling** card in place of the status cards. The extra-charges dialog, the address dialogs, the nexus messages and the exemption fields do not show.
-- **The print:** the imported tax prints as the tax line, with "Sales tax calculated by Shopify".
-- **Items that you change:** changing an imported transaction is not recommended. The imported tax does not change with the items, and the app cannot work it out, because some items may not be taxable. A yellow strip says so. When you save, a dialog asks again: **Reset Changes** drops your changes, and **Continue** saves them with the imported tax.
-
-## What Is Filed
-
-For **Calculated Elsewhere, Filed by ERPNext**, the app files the invoice with the tax that the integration booked:
-
-| Payload Field | Value |
-|---|---|
-| **Sales tax** | The rows on accounts of type **Tax**, and the rows on the TaxJar tax account |
-| **Shipping** | The rows on the shipping account of the company |
-| **Line items** | The items, and one line for each charge row (for example gift wrap) |
-| **Negative rows** | Not sent. They are marketplace fees to the seller, not discounts to the customer. |
-| **Exemption** | `non_exempt` when the sales tax is not zero |
-| **Date** | The date of the Sales Order, which is the date of the sale |
-
-- **Partial invoices:** ERPNext copies the whole tax of the order to each partial invoice. The app files only each invoice's share, and the last invoice of the order files the rest.
-- **Refunds:** a credit note files the returned share of what its original invoice filed. When the original is not synced yet, the credit note waits as **Queued** and the app sends it after the original. The hover links to the original with **Open Original Invoice**: when the original failed, fix and sync it, and the credit note follows.
-- **Calculated and Filed Elsewhere:** the invoice shows **Excluded** from the draft on, and cancel sends nothing to TaxJar.
-
-## Held Filings
-
-The app never stops the integration's submit. When data is missing, it holds the filing: the status is **Failed**, the hover says what to fix, and the app does not retry by itself. Fix the cause, then click **TaxJar** → **Sync to TaxJar**.
-
-| Message | Fix |
-|---|---|
-| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Set the **Account Type** of the account to **Tax**, or to the type of the charge. |
-| This invoice has no address. | Click **Add Address** or **Select Address** in the hover. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice to sync it. |
-| This credit note names no original invoice. | Set **Return Against** on the credit note. |
-
-## An Imported Sale That Is Not Marked
-
-When an integration does not mark its sales yet, TaxJar calculates the tax again on top of the imported tax. An orange strip on the form says this, with a link to this section. Update the integration, or ask a System Manager to set its **Tax Handling**.
-
-::: info Who can change Tax Handling
-Only a System Manager, through the API or Data Import, on a draft. On a submitted document, cancel it, amend it, and set the value on the new draft. When the value changes from empty, the app removes the TaxJar row.
 :::
 
 ---
@@ -1179,6 +1148,10 @@ TaxJar records the transaction on the **Posting Date**, and the invoice number i
 ::: info A credit note needs its original invoice
 TaxJar records a refund against the original order. So a credit note must name its original invoice, and that invoice must be in TaxJar. Refer to [Credit notes](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-adjustments/credit-and-debit-notes#credit-note).
 :::
+
+### Imported Sales
+
+A sale imported from another app is sent with the tax of that app. Refer to [Marketplace Transaction Sync](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync#what-is-sent-to-taxjar).
 
 ## Track the Sync
 
@@ -1271,7 +1244,7 @@ The **Cancelled** label shows on the form. On the TaxJar Transaction Sync page, 
 | …submitted before the upgrade from TaxJar version 15. The check of whether TaxJar holds it has not run yet. | A version 15 invoice. | Click **Run the check**. Refer to [Upgrade from Version 15](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/reference/upgrade-from-version-15). |
 | …submitted before the upgrade from TaxJar version 15. TaxJar does not hold it. | The check found that TaxJar does not hold it. | If it must be in TaxJar, click **TaxJar** → **Sync to TaxJar**. |
 | This transaction was removed from TaxJar. | Only invoices from older versions of the app show this. | Nothing. |
-| Sales tax was calculated and filed by {platform}, so this invoice is not sent to TaxJar. | The integration that imported the sale set **Calculated and Filed Elsewhere**. | Nothing. Refer to [Imported Sales & Marketplaces](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/imported-sales). |
+| Sales tax was calculated and filed by {platform}, so this invoice is not sent to TaxJar. | The integration that imported the sale set **Calculated and Filed Elsewhere**. | Nothing. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation). |
 
 In the export of the TaxJar Transaction Sync page, a reason that the app found from the current settings has the suffix "(current setting)".
 == Customer Sync Statuses
@@ -1307,6 +1280,8 @@ The rows change to **Queued**, then to **Synced**.
 ::: tip Temporary errors fix themselves
 An error that ends with "Automatic retry is scheduled." is temporary. The app tries again every 15 minutes, up to five times.
 :::
+== Imported Sales
+A sale imported from another app fails when data is missing. Refer to [Marketplace Transaction Sync](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync#failed-syncs) for each message and its fix.
 == Excluded
 **Resync** sends only failed transactions. To send an **Excluded** invoice:
 
@@ -1380,6 +1355,8 @@ The credit note does not name its original invoice. Make it from the original in
 ::: warning {customer} has no submitted invoice.
 The customer has no invoice to credit. Submit an invoice for the customer first.
 :::
+== Imported Sales
+A credit note of a sale imported from another app waits for its original invoice. Refer to [Marketplace Transaction Sync](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync#credit-notes).
 == Exports
 If the company sends domestic sales only, an export invoice is **Excluded**. You can make a credit note for it. The credit note is also **Excluded**, and nothing goes to TaxJar.
 ::::
@@ -1492,6 +1469,16 @@ The section shows the type and the exempt regions, and the app sends the exempti
 ![The Tax tab of an exempt customer with Exempted Wholesale, two US states, two Canadian provinces, and TaxJar Sync Status Synced](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/customer-exemption-applied.webp)
 ::::
 
+## On a Sale
+
+The exemption applies when the ship-to address of a quote, order or invoice is in an exempt region:
+
+- The sale has no sales tax. On the **TaxJar** tab, **Is the customer taxable?** shows **No**. Refer to [Tax Applicability Rules](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-applicability-rules).
+- **TaxJar Tax Breakdown** shows the reason, for example "Wholesale customer is exempted from taxes, hence no taxes are charged."
+- The app fills in and locks the exemption fields of the document. Refer to [Locked Fields](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/transaction-tax-exemption#locked-fields).
+
+An exemption does not change a sale imported from another app, because the platform calculated its tax. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation).
+
 ## Bulk Exemption
 
 ::::tabs
@@ -1561,7 +1548,7 @@ The **TaxJar Exemptions** section is on the **Details** tab, below the items and
 
 ![A draft Sales Invoice scrolled to the items, the total and the TaxJar Exemptions section with Is transaction exempt from sales tax? selected and the reason Wholesale](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-transaction-exempt-section.webp)
 == Result
-The document has no sales tax. On the **TaxJar** tab, **Is the customer taxable?** shows **Yes, but transaction is marked as exempt**.
+The document has no sales tax. On the **TaxJar** tab, **Is the customer taxable?** shows **Yes, but transaction is marked as exempt**. Refer to [Tax Applicability Rules](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-applicability-rules).
 
 ![The TaxJar tab of the invoice with the Tax Applicability Matrix, and Is the customer taxable? showing Yes, but transaction is marked as exempt](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-transaction-exempt-result.webp)
 :::
@@ -1570,6 +1557,7 @@ The document has no sales tax. On the **TaxJar** tab, **Is the customer taxable?
 
 - If the customer has an exemption for the ship-to state, the app fills in these fields and locks them.
 - For an export, the app sets the reason to **Other**.
+- On a sale imported from another app, the **TaxJar Exemptions** section does not show, because the platform calculated the tax. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation).
 
 ::: warning Exempt sales cannot have sales tax
 If the document has a sales tax amount and is marked as exempt, TaxJar does not accept the invoice. Clear the exemption, or remove the sales tax row.
@@ -1607,6 +1595,27 @@ Find the category in the [TaxJar product tax codes](https://developers.taxjar.co
 ::: warning Set the category before you sell
 A document keeps the category that the item had when you added it. A later change on the item does not change that document.
 :::
+
+## On a Sale
+
+TaxJar taxes each item by its category and the ship-to state. On the **TaxJar** tab, **Is the product taxable?** shows **Yes**, **No** or **Partially**. Refer to [Tax Applicability Rules](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-applicability-rules).
+
+::::tabs
+== Not Taxable
+
+An invoice with only cotton T-shirts (category **Clothing**) ships to New York, where clothing under $110 is exempt. **Is the product taxable?** shows **No**, and the invoice has no tax.
+
+![The TaxJar tab of a Sales Invoice shipped to New York, NY: the Tax Applicability Matrix shows Yes for nexus, Yes for the customer and No for the product](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-product-not-taxable.webp)
+
+== Partially Taxable
+
+The same invoice with an office chair added ships to New York. Only the chair is taxable, so **Is the product taxable?** shows **Partially**, and the tax is on the chair only.
+
+![The TaxJar tab of a Sales Invoice shipped to New York, NY: the Tax Applicability Matrix shows Yes for nexus, Yes for the customer and Partially for the product](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-product-partially-taxable.webp)
+
+::::
+
+The category does not change the tax of a sale imported from another app, because the platform calculated its tax. Refer to [Marketplace Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation).
 
 ## Update the Categories
 
@@ -1713,6 +1722,300 @@ Let AutoFile file the return before the deadline. The app does not file returns,
 
 ---
 
+Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation
+
+# Tax Computation
+
+An integration, such as Shopify, Amazon or Unicommerce, imports a sale with the tax that the platform already charged. **Tax Handling** on the sale tells the app who calculated that tax, so the app keeps the tax and does not ask TaxJar.
+
+## Tax Handling
+
+An imported sale has one of two cases. In both cases, the marketplace calculates the tax, and you use TaxJar for your sales tax.
+
+:::tabs
+== Filed by ERPNext
+
+The marketplace calculates the tax, but it does not file the sale. ERPNext sends the sale to TaxJar, so that TaxJar files it. The **Tax Handling** card on the **TaxJar** tab shows **Filed By** ERPNext via TaxJar.
+
+![The TaxJar tab of an imported Sales Order with the Tax Handling card: Calculated By Shopify, Filed By ERPNext via TaxJar](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/order-tax-handling-card.webp)
+
+== Filed by the Marketplace
+
+The marketplace calculates the tax and files the sale. ERPNext does not send the sale to TaxJar. The **Tax Handling** card on the **TaxJar** tab shows the marketplace for **Calculated By** and **Filed By**.
+
+![The TaxJar tab of an imported Sales Order with the strip Sales tax was calculated and filed by Amazon, and the Tax Handling card: Calculated By Amazon, Filed By Amazon](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/order-marketplace-filed-card.webp)
+
+:::
+
+::: warning A Channel Connected to TaxJar Directly
+TaxJar already imports its sales. The integration must mark its sales as filed by the platform, or TaxJar receives each sale two times. Refer to [Build an Integration](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/build-an-integration).
+:::
+
+Hover the info icon on the **Tax Handling** card for the details. On a Delivery Note or a Sales Invoice, the card also links to the order.
+
+- **Tax rows:** the app keeps the integration's rows. It adds no TaxJar row, and it asks TaxJar nothing when you save.
+- **The sale's documents:** the Delivery Note, the Sales Invoice and the credit note take **Tax Handling** from the document that they come from.
+- **The form:** the message strip says who calculated the tax, for example "Sales tax was calculated by Shopify." The extra-charges dialog, the address dialogs, the nexus messages and the exemption fields do not show.
+- **Filing:** refer to [What Is Sent to TaxJar](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync#what-is-sent-to-taxjar).
+
+## Edit an Imported Sale
+
+Changing an imported sale is not recommended. The imported tax does not change with the items, and the app cannot work it out, because some items may not be taxable. A yellow strip says so. When you save, a dialog asks again: **Reset Changes** drops your changes, and **Continue** saves them with the imported tax.
+
+## Items From Two Systems
+
+One invoice can file the tax of one system only. A draft that mixes them, for example an imported order with an item added in ERPNext, shows a yellow strip with **See Details**. The link opens a card on the **TaxJar** tab that lists the items of each system.
+
+![A draft Sales Invoice with the yellow strip about LAPTOP added in ERPNext, and the card on the TaxJar tab with the Shopify item, the added item, and the button Keep Shopify Items](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-mixed-card.webp)
+
+- **Items added in ERPNext:** click **Keep {platform} Items**. The app removes the added items and saves the draft. Bill them on a separate invoice.
+- **Orders from two or more systems:** click **Choose Items to Keep**, select the items of one system, and click **Keep & Save**.
+
+When you submit a mixed draft, the dialog **Choose Items to Keep** opens with the recommended items selected. **Keep & Submit** removes the other items and submits the invoice.
+
+## Unmarked Imported Sales
+
+When an integration does not set **Tax Handling** yet, TaxJar calculates the tax again on top of the imported tax. An orange strip on the form, and an alert in the extra-charges dialog, say so with a link to this section. Update the integration, or ask your ERPNext administrator to set its **Tax Handling**.
+
+![A draft Sales Order with the orange strip that says the transaction looks imported from an integration that did not set its Tax Handling, with the link Refer Docs](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/order-unmarked-import-strip.webp)
+
+::: info Who Can Change Tax Handling
+The field is read-only on the form. Your ERPNext administrator sets it through the API or Data Import, on a draft. On a submitted document, cancel it, amend it, and set the value on the new draft. When the value changes from empty, the app removes the TaxJar row.
+:::
+
+---
+
+Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync
+
+# Transaction Sync
+
+A sale imported from another app is sent to TaxJar with the tax of that app. Refer to [Tax Handling](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation#tax-handling).
+
+## What Is Sent to TaxJar
+
+A sale with tax from another app is sent to TaxJar only when its **Tax Handling** is **Calculated Elsewhere, Filed by ERPNext**. The app sends the tax that the integration booked:
+
+| Sent to TaxJar | Value |
+|---|---|
+| **Sales tax** | The rows on accounts of type **Tax**, and the rows on the TaxJar tax account |
+| **Shipping** | The rows on the shipping account of the company |
+| **Line items** | The items, and one line for each charge row, for example gift wrap |
+| **Negative rows** | Not sent. They are marketplace fees to the seller, not discounts to the customer. |
+| **Exemption** | `non_exempt` when the sales tax is not zero |
+| **Date** | The date of the Sales Order, which is the date of the sale |
+
+- **Partial invoices:** ERPNext copies the whole tax of the order to each partial invoice. The app sends only each invoice's share, and the last invoice of the order sends the rest.
+- **Refunds:** a credit note sends the returned share of what its original invoice sent. Refer to [Credit Note](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-adjustments/credit-and-debit-notes#credit-note).
+- **Calculated and Filed Elsewhere:** the invoice shows **Excluded** from the draft on, and a cancel sends nothing to TaxJar.
+- **Missing data:** the app never stops the integration's submit. It holds the sync as **Failed**, and the hover shows the fix. Refer to [Failed Syncs](#failed-syncs).
+
+## Failed Syncs
+
+A sale with tax from another app fails when data is missing. The app does not try again by itself. Hover over the status of the invoice to read the message, and click the button below it.
+
+![The TaxJar Status hover of a submitted Sales Invoice: this invoice has no address, please add an address to Lakeview Goods, with the button Add Address](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/images/invoice-no-address-hold.webp)
+
+| Message | Fix |
+|---|---|
+| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Click **Open Account**, set the **Account Type** to **Tax** or to the type of the charge, then sync again. |
+| The address "{address}" has no Country, State or ZIP Code that TaxJar can file to. | Click **Open Address**, complete the address, then sync again. |
+| This invoice has no address, please add an address to {customer}. | Click **Add Address**. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice. |
+| This invoice has no address, please select one of the addresses of {customer}. | Click **Select Address**. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice. |
+| This credit note names no original invoice. | Set **Return Against** on the credit note, then sync again. |
+
+## Credit Notes
+
+A credit note of a sale with tax from another app does not stop when its original invoice is not in TaxJar. It waits as **Queued**, and it syncs on its own after the original. Hover over its status to see the original, and click **Open Original Invoice**. If the original failed, fix it and sync it.
+
+---
+
+Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/build-an-integration
+
+# Build an Integration
+
+This page is for developers of apps that import marketplace sales into ERPNext, for example from Shopify, Amazon or Unicommerce. In every case on this page, the marketplace calculated the tax, and the site uses TaxJar for its sales tax. The page describes what the app must do so that the TaxJar app keeps the imported tax correct.
+
+::: tip For Your Coding Agent
+Give your agent [the agent file](https://regional.frappe.io/usa/agents/build-an-integration.md). It has the same rules as this page, in a form for agents.
+:::
+
+## The Contract
+
+1. **Set two fields on the first document of the sale, before `insert`.** Refer to [Which Document Gets the Value](#which-document-gets-the-value).
+2. **Book sales tax on an account of type Tax.** Refer to [Tax Rows](#tax-rows).
+3. **Give each sale a shipping address with a country, a state and a ZIP code.** Refer to [Address](#address).
+4. **Save with `ignore_permissions`.** Refer to [Saving](#saving).
+5. **Make one Sales Invoice for each imported order.**
+6. **Set `is_return` and `return_against` on a refund.** Refer to [Credit Notes](#credit-notes).
+7. **Import no TaxJar code and patch no TaxJar function.** Read only the two fields on this page.
+8. **Add no row on the TaxJar tax account.** That row belongs to the TaxJar app.
+
+## Fields
+
+| Field | Type | Values |
+|---|---|---|
+| `taxjar_tax_handling` | Select | `""`, `Calculated Elsewhere, Filed by ERPNext`, `Calculated and Filed Elsewhere` |
+| `taxjar_tax_handling_platform` | Data | The platform name, for example `Shopify`, `Amazon`, `eBay`, `Walmart`, `Etsy`, `TikTok Shop`, `Unicommerce`. Empty shows as "External Integration". |
+
+The values are a fixed contract. Any other value stops the save with "Unknown Tax Handling". Use the platform names above when they fit, so that the filters and the counts group the same platform together.
+
+A site without the TaxJar app has no such fields, so check for the field first:
+
+```python
+def set_tax_handling(doc, value, platform):
+	if doc.meta.has_field("taxjar_tax_handling"):
+		doc.taxjar_tax_handling = value
+		doc.taxjar_tax_handling_platform = platform
+```
+
+## Which Value to Set
+
+| The Marketplace | Value |
+|---|---|
+| Calculates the tax, but does not file it | `Calculated Elsewhere, Filed by ERPNext` |
+| Calculates and files the tax (Amazon, eBay, Walmart, the Shopify Shop app) | `Calculated and Filed Elsewhere` |
+| Is connected to TaxJar directly | `Calculated and Filed Elsewhere` |
+| Owns some lines of the order, and the seller owns the others | Split the order: one Sales Order for each. If you cannot split it, use `Calculated Elsewhere, Filed by ERPNext` with only the seller's tax rows. |
+
+The platforms give this fact for each order: Shopify `TaxLine.channelLiable`, Amazon `OrderItem.TaxCollection.Model`, eBay `lineItems[].ebayCollectAndRemitTaxes`. Walmart has no such field: decide by the ship-to state.
+
+## Which Document Gets the Value
+
+Set the value on the first document that your app makes. That is usually the Sales Order. For an app that makes the invoice directly, it is the Sales Invoice. A Quotation also takes the value.
+
+The other documents take the value from the document that they come from, and the value of that document always wins:
+
+| Document | Link That the App Reads |
+|---|---|
+| **Sales Order** | `items[].prevdoc_docname`, the Quotation |
+| **Delivery Note** | `items[].against_sales_order` |
+| **Sales Invoice** | `items[].sales_order`, else `items[].delivery_note` |
+| **Credit note** | `return_against` |
+
+The ERPNext mappers set these links. If your app builds the documents itself, set the links.
+
+## Tax Rows
+
+Write each charge of the marketplace as a row in **Sales Taxes and Charges**, with the charge type **Actual** and **Don't Recompute Tax** (`dont_recompute_tax`) set, so that ERPNext keeps your amount. The TaxJar app sorts each row by its account:
+
+| Row | Sent to TaxJar As |
+|---|---|
+| **Account of type Tax** | The sales tax of the sale |
+| **The company's shipping account in TaxJar Setup** | Shipping |
+| **Positive amount, account with another Account Type** | One extra line item, for example gift wrap |
+| **Negative amount** | Not sent. It is a marketplace fee to the seller. |
+| **Positive amount, account with no Account Type** | Nothing. The filing is held until a user sets the Account Type. |
+
+Put a customer discount on the item rate or in **Additional Discount**, not in a tax row.
+
+ERPNext keeps no tax for each item on a row with **Don't Recompute Tax**. So the TaxJar app spreads the sales tax over the items by their net amount, for the line items in TaxJar and for the share of each partial invoice.
+
+## Address
+
+The TaxJar app files the sale to one address, in this order:
+
+1. The shipping address (`shipping_address_name`)
+2. The billing address (`customer_address`)
+3. The customer's address, when the customer has exactly one
+
+The address needs a country, a state and a ZIP code that TaxJar can file to. Set the shipping address on every sale. With no address, the filing is held, and a user must cancel and amend the invoice.
+
+## Saving
+
+Save with `ignore_permissions=True`. A new document keeps the value that it is created with, so set the value before `insert`.
+
+On a saved document, only Administrator, a user with the System Manager role, or a save with `ignore_permissions` can change the value. For another user, the server keeps the old value without an error and writes a log line.
+
+## Credit Notes
+
+A refund is a Sales Invoice with `is_return` set and `return_against` set to the original invoice. It takes the value of the original invoice and files the returned share of what the original filed. Without `return_against`, the app looks for the one invoice of the same order. When it does not find exactly one, the filing is held.
+
+## Example
+
+```python
+import frappe
+from erpnext.selling.doctype.sales_order.mapper import make_sales_invoice
+
+
+def import_order(order):
+	so = frappe.get_doc({
+		"doctype": "Sales Order",
+		"company": order.company,
+		"customer": order.customer,
+		"transaction_date": order.date,
+		"delivery_date": order.ship_by,
+		"customer_address": order.billing_address,
+		"shipping_address_name": order.shipping_address,
+		"items": [
+			{"item_code": line.sku, "qty": line.qty, "rate": line.price}
+			for line in order.lines
+		],
+		"taxes": [
+			{
+				"charge_type": "Actual",
+				"account_head": order.sales_tax_account,  # Account Type: Tax
+				"description": "Sales tax",
+				"tax_amount": order.tax,
+				"dont_recompute_tax": 1,
+			},
+			{
+				"charge_type": "Actual",
+				"account_head": order.shipping_account,  # the shipping account in TaxJar Setup
+				"description": "Shipping",
+				"tax_amount": order.shipping,
+				"dont_recompute_tax": 1,
+			},
+		],
+	})
+	if so.meta.has_field("taxjar_tax_handling"):
+		so.taxjar_tax_handling = (
+			"Calculated and Filed Elsewhere"
+			if order.marketplace_files_tax
+			else "Calculated Elsewhere, Filed by ERPNext"
+		)
+		so.taxjar_tax_handling_platform = "Shopify"
+	so.insert(ignore_permissions=True)
+	so.submit()
+
+	# The mapper sets items[].sales_order, so the invoice takes the value.
+	si = make_sales_invoice(so.name)
+	si.insert(ignore_permissions=True)
+	si.submit()
+```
+
+## What the TaxJar App Guarantees
+
+- The tax rows stay as the integration wrote them, on every document of the sale. The app adds no TaxJar row and asks TaxJar nothing.
+- The value follows the sale, from the Quotation to the credit note.
+- Missing data does not stop the integration's submit. The filing is held with a message, and a user fixes it from the form.
+- A partial invoice files only its share of the order's tax. The invoice that bills the rest of the order files what is left.
+- `Calculated Elsewhere, Filed by ERPNext`: the invoice goes to **Queued**, then **Synced**, or **Failed** with a message. TaxJar gets the date of the Sales Order as the date of the sale. A cancel deletes the sale in TaxJar.
+- `Calculated and Filed Elsewhere`: the invoice is **Excluded**. Nothing is sent to TaxJar, also on cancel.
+
+## Errors That Stop a Submit
+
+| Title | Cause | Fix |
+|---|---|---|
+| **Unknown Tax Handling** | The value is not one of the three values | Write the exact value. |
+| **Orders Need Separate Documents** | One invoice bills orders with different values | Make one invoice for each order. |
+| **Items Need Separate Documents** | An invoice of an imported order has an item that is not on the order | Bill the item on its own invoice. |
+
+The messages that hold a filing, and their fixes, are in [Failed Syncs](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/transaction-sync#failed-syncs).
+
+## Check Your Work
+
+Use a test site with the TaxJar app in Sandbox mode.
+
+1. Import one order with each value. On the **TaxJar** tab of each order, the **Tax Handling** card shows **Calculated By** and **Filed By**.
+2. Check that the tax rows on the order, the Delivery Note and the invoice are the rows that you wrote.
+3. Submit an invoice of `Calculated Elsewhere, Filed by ERPNext`, and wait for **Synced**. In the **TaxJar API Log**, check that the sales tax, the shipping and the line items match the order.
+4. Submit an invoice of `Calculated and Filed Elsewhere`. Check that it is **Excluded** and that the API Log has no request for it.
+5. Make a partial invoice and a credit note. Check that each files only its share.
+
+An order without the value shows an orange strip on the form. Refer to [Unmarked Imported Sales](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation#unmarked-imported-sales).
+
+---
+
 Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/troubleshoot/missing-sales-tax
 
 # Missing Sales Tax
@@ -1739,7 +2042,7 @@ When a quotation, sales order or sales invoice has no sales tax, the form or the
 |---|---|---|---|
 | **Do you have a nexus here?** | <Badge type="danger" text="No" /> | You have no nexus in the ship-to state. | Add the state in TaxJar, then [sync the nexus](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/setting-up/updating-your-nexus#on-demand-nexus-sync). |
 | **Is the customer taxable?** | <Badge type="danger" text="No" /> | The customer is exempt in the ship-to state. | Check the exemption of the customer. Refer to [Customer Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/customer-tax-exemption). |
-| | <Badge type="warning" text="Yes, but transaction is marked as exempt" /> | The document is marked as exempt. | Clear **Is transaction exempt from sales tax?**. |
+| | <Badge type="warning" text="Yes, but transaction is marked as exempt" /> | The document is marked as exempt. | Clear **Is transaction exempt from sales tax?**. Refer to [Transaction Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/transaction-tax-exemption). |
 | **Is the product taxable?** | <Badge type="danger" text="No" /> | The state does not tax the items. | Check the **Product Tax Category** of each item. |
 == No Message
 If there is no message, and the **TaxJar** tab is not there, the company does not calculate tax.
@@ -1753,8 +2056,9 @@ If there is no message, and the **TaxJar** tab is not there, the company does no
 If the tax is there but looks wrong, check these:
 
 - The **Ship From** and **Ship To** addresses on the **TaxJar** tab. A wrong postal code gives a wrong rate. Refer to [Address Validation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/setting-up/address-validation).
-- The product tax categories of the items.
-- The tax for each jurisdiction, in [TaxJar Tax Breakdown](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/verify-tax-applicability).
+- The product tax categories of the items. Refer to [Item Tax Exemption](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/tax-exemptions/item-tax-exemption).
+- The tax for each jurisdiction, in [TaxJar Tax Breakdown](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-on-transactions).
+- On a sale imported from another app, tax two times: the integration did not set **Tax Handling**. Refer to [Unmarked Imported Sales](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation#unmarked-imported-sales).
 
 ::: tip
 If you changed the items, the address or the shipping, save the document again. If the save stops with a message, find it in [Messages & Errors](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/troubleshoot/messages-and-errors).
@@ -1833,7 +2137,7 @@ These show as the **Sync Error** of an invoice or a credit note. An error that e
 | TaxJar is temporarily unreachable, TaxJar is temporarily offline for maintenance, TaxJar took too long to respond, or TaxJar hit an internal server error | Nothing. The app tries again. |
 | TaxJar returned a response that could not be read… | Nothing. It is usually a short outage at TaxJar. The app tries again. |
 | No TaxJar payload could be built for this document - check the company's TaxJar configuration. | Check the company in TaxJar Setup. The app tries again. |
-| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Set the **Account Type** to **Tax**, or to the type of the charge, then resync. |
+| "{account}" has no Account Type, so TaxJar does not know what this charge is. | Set the **Account Type** to **Tax**, or to the type of the charge, then sync again. |
 | This invoice has no address, please add an address to {customer}. / … please select one of the addresses of {customer}. | Click **Add Address** or **Select Address** in the hover. The app cancels the invoice and opens an amended invoice with the address. Submit the amended invoice to sync it. |
 | This credit note names no original invoice… | Set **Return Against** on the credit note, then resync. |
 
@@ -1855,8 +2159,8 @@ These show as the **Sync Error** of an invoice or a credit note. An error that e
 | TaxJar: Missing Return Reference | Make the credit note from the original invoice: **Create** → **Return / Credit Note**. |
 | {customer} has no submitted invoice. | Submit an invoice for the customer, then make the credit note. |
 | Please select a Sales Invoice | Select the original invoice in the dialog. |
-| Orders Need Separate Documents | Make one invoice for each Sales Order. Refer to [Imported Sales & Marketplaces](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/imported-sales). |
-| Items Need Separate Documents | Remove the item that has no Sales Order, or bill it on its own invoice. |
+| Orders Need Separate Documents | On the **TaxJar** tab, click **Choose Items to Keep**, or make one invoice for each Sales Order. Refer to [Items From Two Systems](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sales/tax-computation#items-from-two-systems). |
+| Items Need Separate Documents | On the **TaxJar** tab, click **Keep {platform} Items**, or bill the item that has no Sales Order on its own invoice. |
 
 ## Customer Messages
 
@@ -1911,8 +2215,8 @@ The TaxJar API Log records each request that the app sends to TaxJar, and each a
 | <Badge type="tip" text="success" /> | TaxJar accepted the request. |
 | <Badge type="danger" text="error" /> | TaxJar did not accept the request, or the app could not reach TaxJar. |
 | <Badge type="warning" text="skipped" /> | The app did not send the request. **Error** gives the reason. |
-| <Badge type="info" text="reused" /> | The app kept the sales tax that was already on the document, and did not send a request. Refer to [Tax Computation](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#recalculation-rules). |
-| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Partial Delivery & Invoicing](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#partial-delivery-invoicing). |
+| <Badge type="info" text="reused" /> | The app kept the sales tax that was already on the document, and did not send a request. Refer to [Tax Reuse](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-reuse). |
+| <Badge type="info" text="derived" /> | The app calculated the tax of a part of a sales order from the order, and did not send a request. Refer to [Tax Reuse](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/sales-tax/tax-computation#tax-reuse). |
 
 ::: info
 The app writes error entries in the background. A new error entry can take up to 15 minutes to show.
@@ -2111,63 +2415,6 @@ The **Sync to TaxJar** button does not show on an invoice that waits for the che
 
 </details></li>
 </ol>
-
----
-
-Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/reference/build-an-integration
-
-# Build an Integration
-
-This page is for developers of apps that import sales into ERPNext, for example from Shopify, Amazon or a POS. It describes what the app must do so that the TaxJar app keeps the imported tax correct.
-
-## The Contract
-
-1. **Set two fields on the first document of the sale, before `insert`.** The first document is usually the Sales Order. For an app that makes the invoice directly, it is the Sales Invoice.
-2. **Book sales tax on an account of type Tax.** Book shipping on the company's shipping account in TaxJar Setup, so that TaxJar reports it as shipping. Book a charge to the customer (gift wrap, handling) as a positive row on a typed account. Put a customer discount on the item rate or in **Additional Discount**. A negative row (a marketplace fee to the seller) is not sent to TaxJar.
-3. **Save with `ignore_permissions`, or as a user with the System Manager role.** Otherwise the server does not accept a new value on a saved document.
-4. **Import no TaxJar code and patch no TaxJar function.**
-
-```python
-def set_tax_handling(doc, value, platform):
-	# A site without the TaxJar app has no such field.
-	if doc.meta.has_field("taxjar_tax_handling"):
-		doc.taxjar_tax_handling = value
-		doc.taxjar_tax_handling_platform = platform
-
-
-so = frappe.get_doc({"doctype": "Sales Order", ...})
-set_tax_handling(so, "Calculated Elsewhere, Filed by ERPNext", "Shopify")
-so.insert(ignore_permissions=True)
-```
-
-## Fields
-
-| Field | Type | Values |
-|---|---|---|
-| `taxjar_tax_handling` | Select | `""`, `Calculated Elsewhere, Filed by ERPNext`, `Calculated and Filed Elsewhere` |
-| `taxjar_tax_handling_platform` | Data | The platform name, for example `Shopify`, `Amazon`, `eBay`, `Walmart`, `Etsy`, `TikTok Shop`, `Unicommerce` |
-
-The values are a fixed contract. Use the platform names above when they fit, so that the filters and the counts group the same platform together.
-
-## Which Value to Set
-
-| Sale | Value |
-|---|---|
-| Your own store, where you collect the tax, not connected to TaxJar | `Calculated Elsewhere, Filed by ERPNext` |
-| A marketplace collects and remits the tax (Amazon, eBay, Walmart, the Shopify Shop app) | `Calculated and Filed Elsewhere` |
-| The channel is connected to TaxJar directly | `Calculated and Filed Elsewhere` |
-| Some lines are the marketplace's, some are yours | Split the order: one Sales Order for each. If you cannot split it, use `Calculated Elsewhere, Filed by ERPNext` with only your tax rows. |
-
-The platforms give this fact for each order: Shopify `TaxLine.channelLiable`, Amazon `OrderItem.TaxCollection.Model`, eBay `lineItems[].ebayCollectAndRemitTaxes`. Walmart has no such field: decide by the ship-to state.
-
-## What the TaxJar App Guarantees
-
-- The tax rows stay as the integration wrote them, on every document of the sale.
-- The value follows the sale: Sales Order to Delivery Note to Sales Invoice, and an invoice to its credit note. The app also follows `sales_order`, `against_sales_order` and `return_against` when the documents are not made by the ERPNext mappers.
-- No TaxJar check stops the integration's submit. A filing that needs data is held with a message, and the submit goes through.
-- A partial invoice files only its share of the order's tax.
-
-One case is blocked at submit: an invoice that mixes orders with different values, or an imported order with an item added by hand. Make one invoice for each order.
 
 ---
 
