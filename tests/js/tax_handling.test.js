@@ -158,7 +158,7 @@ describe("the safety net", () => {
 		);
 		const $link = frm.layout.message.find(".form-message a");
 		expect($link.attr("href")).toBe(
-			"https://regional.frappe.io/usa/marketplace-sales/tax-computation#unmarked-imported-sales"
+			"https://regional.frappe.io/usa/sales-tax/marketplace-sales/tax-computation#unmarked-imported-sales"
 		);
 		expect($link.attr("target")).toBe("_blank");
 		expect(frm.layout.message.find(".form-message").hasClass("orange")).toBe(true);
