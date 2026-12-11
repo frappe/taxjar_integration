@@ -64,4 +64,4 @@
 
 ## For Coding Agents
 
-- [Build an Integration](https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/agents/build-an-integration.md): the rules, a full example and the checks for an app that imports marketplace sales into ERPNext with the TaxJar app installed.
+- [AGENTS.md](https://github.com/frappe/taxjar_integration/blob/develop/AGENTS.md): how the app works, the public contract for other apps, the rules for an app that imports marketplace sales, and how to change the app.

@@ -1836,7 +1836,7 @@ Source: https://regional.frappe.io/usa/sales-tax/pr-preview/pr-43/marketplace-sa
 This page is for developers of apps that import marketplace sales into ERPNext, for example from Shopify, Amazon or Unicommerce. In every case on this page, the marketplace calculated the tax, and the site uses TaxJar for its sales tax. The page describes what the app must do so that the TaxJar app keeps the imported tax correct.
 
 ::: tip For Your Coding Agent
-Give your agent [the agent file](https://regional.frappe.io/usa/agents/build-an-integration.md). It has the same rules as this page, in a form for agents.
+Give your agent the [AGENTS.md of the app](repo:AGENTS.md#build-an-integration). Its Build an Integration section has the same rules as this page, in a form for agents.
 :::
 
 ## The Contract
