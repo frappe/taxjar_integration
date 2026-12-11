@@ -828,11 +828,15 @@ def _transaction_exemption_fields():
 	_get_effective_exemption() in taxjar_integration.py).
 	"""
 	return [
+		*_tax_handling_fields(),
 		dict(
 			fieldname="taxjar_exemption_section",
 			fieldtype="Section Break",
-			insert_after="net_total",
+			insert_after="taxjar_tax_handling_platform",
 			label="TaxJar Exemptions",
+			# An imported sale's tax came from its integration, so an exemption
+			# here would be a statement the filing ignores.
+			depends_on="eval: !doc.taxjar_tax_handling",
 		),
 		dict(
 			fieldname="taxjar_transaction_exempt",
@@ -851,6 +855,60 @@ def _transaction_exemption_fields():
 			# about which value shows the field and makes it mandatory.
 			depends_on="eval: doc.taxjar_transaction_exempt == 1",
 			mandatory_depends_on="eval: doc.taxjar_transaction_exempt == 1",
+		),
+	]
+
+
+def _tax_handling_fields():
+	"""Who calculated the sale's tax, set by the integration that imported it.
+
+	Shown only when set, so a native document looks exactly as it did. Read-only
+	for every user on the form: integrations write it through the API, and a
+	server rule in external_tax.apply_tax_handling stops a later change by
+	anyone but a System Manager. Not no_copy, so the ERPNext mappers carry it
+	from the order to the delivery note, the invoice and the return.
+	"""
+	from taxjar_integration.taxjar_integration.external_tax import TAX_HANDLING_VALUES
+
+	return [
+		dict(
+			fieldname="taxjar_tax_handling_section",
+			fieldtype="Section Break",
+			insert_after="net_total",
+			label="Tax Handling",
+			# Shown on the TaxJar tab instead (design 2c, render_tax_handling_status
+			# in taxjar_utils.js). The section stays as the home of the two stored
+			# fields, which are the integrations' contract.
+			hidden=1,
+		),
+		dict(
+			fieldname="taxjar_tax_handling_html",
+			fieldtype="HTML",
+			insert_after="taxjar_tax_handling_section",
+		),
+		dict(
+			fieldname="taxjar_tax_handling",
+			fieldtype="Select",
+			insert_after="taxjar_tax_handling_html",
+			label="Tax Handling",
+			options="\n" + "\n".join(TAX_HANDLING_VALUES),
+			read_only=1,
+			hidden=1,
+		),
+		dict(
+			fieldname="taxjar_tax_handling_column",
+			fieldtype="Column Break",
+			insert_after="taxjar_tax_handling",
+			hidden=1,
+		),
+		dict(
+			fieldname="taxjar_tax_handling_platform",
+			fieldtype="Data",
+			insert_after="taxjar_tax_handling_column",
+			label="Platform",
+			read_only=1,
+			hidden=1,
+			length=140,
 		),
 	]
 
@@ -1078,6 +1136,21 @@ def get_custom_fields():
 				fieldtype="Data",
 				insert_after="taxjar_sync_retry_count",
 				label="TaxJar Provider",
+				read_only=1,
+				hidden=1,
+				no_copy=1,
+				allow_on_submit=1,
+			),
+			dict(
+				# The imported tax this invoice filed, in document currency. Less
+				# than its tax rows on a partial invoice: ERPNext copies the whole
+				# order's tax to each one, and only this invoice's share is filed.
+				# The next invoice of the order reads it. See external_tax.
+				fieldname="taxjar_filed_sales_tax",
+				fieldtype="Currency",
+				insert_after="taxjar_provider",
+				label="Filed Sales Tax",
+				options="currency",
 				read_only=1,
 				hidden=1,
 				no_copy=1,

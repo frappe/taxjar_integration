@@ -402,6 +402,32 @@ taxjar_integration.toggle_taxjar_ui = function (frm) {
 		["taxjar_tab", "taxjar_exemption_section", "taxjar_breakdown_section"].forEach((f) => {
 			if (frm.fields_dict[f]) frm.set_df_property(f, "hidden", show ? 0 : 1);
 		});
+		// An imported sale has no TaxJar breakdown to show: TaxJar did not
+		// calculate it. Who did is said in the strip and on the TaxJar tab.
+		if (show && frm.fields_dict.taxjar_breakdown_section && taxjar_integration.is_imported(frm)) {
+			frm.set_df_property("taxjar_breakdown_section", "hidden", 1);
+		}
+
+		// The hint under the taxes table says "save to fetch sales tax from
+		// TaxJar", which is false for an imported sale. Frappe keeps one form
+		// object for every document of a doctype, so the hint is put back for
+		// the next document that is not imported.
+		const taxes = frm.fields_dict.taxes;
+		if (taxes && taxes.df) {
+			if (frm._taxjar_taxes_description === undefined) {
+				frm._taxjar_taxes_description = taxes.df.description || "";
+			}
+			const imported = show && taxjar_integration.is_imported(frm);
+			const description = imported
+				? __("The tax rows come from {0}. TaxJar does not change them.", [
+						taxjar_integration.tax_handling(frm).platform,
+				  ])
+				: frm._taxjar_taxes_description;
+			if (taxes.df.description !== description) frm.set_df_property("taxes", "description", description);
+			// The grid draws its description once, so the paragraph is updated
+			// as well.
+			if (taxes.$wrapper) taxes.$wrapper.find(".grid-description").text(description);
+		}
 	});
 };
 
@@ -583,6 +609,10 @@ taxjar_integration.check_shipping_address = function (frm) {
 		return;
 	}
 
+	// An imported sale is never stopped for an address. If it is filed, the
+	// filing finds the address itself, or holds with an action.
+	if (taxjar_integration.is_imported(frm)) return;
+
 	let party_type = frm.doc.quotation_to || "Customer";
 	let party_name = frm.doc.party_name || frm.doc.customer;
 
@@ -665,6 +695,7 @@ taxjar_integration._prompt_for_shipping_address = function (frm, party_name) {
 taxjar_integration.check_destination_address = function (frm) {
 	const address = frm.doc.shipping_address_name || frm.doc.customer_address;
 	if (!address) return;
+	if (taxjar_integration.is_imported(frm)) return;
 
 	// Only where TaxJar will read the answer. check_shipping_address gates on
 	// the same question, for the same reason.
@@ -1049,6 +1080,9 @@ taxjar_integration._mark_missing_fields = function (d, missing, row) {
 // from the same classifier get_tax_data() itself uses server-side (design
 // doc §5) - what the dialog shows is guaranteed to match what gets sent.
 taxjar_integration.confirm_foreign_tax_rows = function (frm) {
+	// An imported sale's rows are its integration's tax, not charges to confirm.
+	if (taxjar_integration.is_imported(frm)) return Promise.resolve();
+
 	// The server answers empty for a company out of scope, so this used to be a
 	// round trip on every save of every transaction on the site to be told there
 	// was nothing to say.
@@ -1091,6 +1125,18 @@ taxjar_integration._hash_foreign_rows = function (rows) {
 	return JSON.stringify(
 		rows.map((row) => [row.account_head, row.amount, row.treatment, row.affected_item_count])
 	);
+};
+
+// The component escapes its description, so the docs link goes in after,
+// at the end of the description paragraph (the last one in the alert).
+taxjar_integration._unmarked_import_alert = function () {
+	const html = frappe.ui.alert.html({
+		title: __("Tax Handling"),
+		description: taxjar_integration.unmarked_import_text(),
+		theme: "yellow",
+	});
+	const end = html.lastIndexOf("</p>");
+	return `${html.slice(0, end)} ${taxjar_integration.unmarked_import_docs_link()}${html.slice(end)}`;
 };
 
 taxjar_integration._show_foreign_tax_rows_dialog = function (frm, rows, ack_hash, resolve) {
@@ -1141,7 +1187,17 @@ taxjar_integration._show_foreign_tax_rows_dialog = function (frm, rows, ack_hash
 		)
 		.join("");
 
+	// The safety net (issue #38): a document that looks imported but whose
+	// integration did not say who calculated its tax.
+	const looks_imported = Boolean(
+		((frm.doc.__onload || {}).taxjar_tax_handling || {}).looks_imported
+	);
+	const imported_note = looks_imported
+		? `<div class="taxjar-unmarked-import" style="margin-bottom: 12px">${taxjar_integration._unmarked_import_alert()}</div>`
+		: "";
+
 	let html = `
+		${imported_note}
 		<p class="text-muted">${__("Additional rows have been added to Sales Taxes & Charges, please review.")}</p>
 		<div style="max-height:300px;overflow-y:auto;margin-top:10px">
 			<table class="table">
@@ -1219,7 +1275,9 @@ taxjar_integration._inject_address_picker_styles = function () {
 	document.head.appendChild(style);
 };
 
-taxjar_integration.show_address_picker_dialog = function (frm, addresses) {
+// options.on_pick(address_name) replaces the default ending (put the address on
+// the draft, then save). A submitted invoice uses it: see amend_with_address.
+taxjar_integration.show_address_picker_dialog = function (frm, addresses, options = {}) {
 	let selected = null;
 	// Nothing to compare against with one address, and an all-blank column
 	// is just noise - only show it once it's actually telling the user
@@ -1254,7 +1312,9 @@ taxjar_integration.show_address_picker_dialog = function (frm, addresses) {
 		.join("");
 
 	let html = `
-		<p class="text-muted">${__("A shipping address is required for sales tax calculation. Select an existing address or add a new one.")}</p>
+		<p class="text-muted">${
+			options.intro || __("A shipping address is required for sales tax calculation. Select an existing address or add a new one.")
+		}</p>
 		<div style="max-height:300px;overflow-y:auto;margin-top:10px">
 			<table class="table table-hover taxjar-address-table">
 				<thead>
@@ -1274,7 +1334,7 @@ taxjar_integration.show_address_picker_dialog = function (frm, addresses) {
 	taxjar_integration._inject_address_picker_styles();
 
 	let d = new frappe.ui.Dialog({
-		title: __("Select Shipping Address"),
+		title: options.title || __("Select Shipping Address"),
 		fields: [
 			{ fieldtype: "HTML", fieldname: "address_table", options: html },
 			{
@@ -1289,6 +1349,17 @@ taxjar_integration.show_address_picker_dialog = function (frm, addresses) {
 			if (!selected) {
 				frappe.show_alert({ message: __("Please select an address"), indicator: "orange" });
 				return;
+			}
+
+			if (options.on_pick) {
+				if (d.get_value("mark_as_shipping")) {
+					frappe.xcall(
+						"taxjar_integration.taxjar_integration.taxjar_integration.mark_address_as_shipping",
+						{ address_name: selected }
+					);
+				}
+				d.hide();
+				return options.on_pick(selected);
 			}
 
 			// Returning the promise lets the dialog disable/spin its button
@@ -1310,7 +1381,7 @@ taxjar_integration.show_address_picker_dialog = function (frm, addresses) {
 			d.hide();
 			// Same ending as Use Selected above: the new address goes on the
 			// document, and the save the picker blocked is made again.
-			taxjar_integration._open_new_address(frm, { save_after: true });
+			taxjar_integration._open_new_address(frm, { save_after: true, on_create: options.on_pick });
 		},
 	});
 
@@ -1345,6 +1416,8 @@ taxjar_integration.show_address_picker_dialog = function (frm, addresses) {
 taxjar_integration.prompt_for_return_reference = function (frm) {
 	if (!frm.doc.is_return) return;
 	if (frm.doc.docstatus !== 0) return;
+	// The filing of an imported refund finds its original itself.
+	if (taxjar_integration.is_imported(frm)) return;
 
 	// A document the Return / Credit Note mapper built arrives with both fields
 	// already set, so there is nothing left to ask it.
@@ -1843,19 +1916,31 @@ taxjar_integration._set_tax_message = function (frm, text, color) {
 	}
 
 	frm.layout.show_message(text, color);
-	$container.children().last().addClass(TAXJAR_MESSAGE_CLASS);
+	// Frappe puts the close button over the right edge of the strip with
+	// only 10px of padding, so a long line ran under it. Room for the button.
+	$container.children().last().addClass(TAXJAR_MESSAGE_CLASS).css("padding-right", "32px");
 };
 
 taxjar_integration.show_no_address_tax_message = function (frm) {
 	// Not on a half-written document - see party_details_are_updating.
 	if (taxjar_integration.party_details_are_updating(frm)) return;
 
+	// An imported sale says who calculated its tax, and nothing about nexus
+	// or addresses: TaxJar decided none of it.
+	if (taxjar_integration.is_imported(frm)) {
+		return taxjar_integration.when_scoped(frm, null, () =>
+			taxjar_integration.show_tax_handling_message(frm)
+		);
+	}
+
 	// Nothing here is true of a document TaxJar will not price: no address is
 	// missing "hence taxes are not calculated", and no destination lacks nexus.
 	return taxjar_integration.when_scoped(
 		frm,
 		(scope) => scope.calculates,
-		() => taxjar_integration._show_tax_message(frm)
+		() =>
+			taxjar_integration.show_imported_without_handling_message(frm) ||
+			taxjar_integration._show_tax_message(frm)
 	);
 };
 
@@ -2166,6 +2251,7 @@ taxjar_integration._open_new_address = function (frm, options) {
 					if (!address_name) return;
 
 					d.hide();
+					if (options && options.on_create) return options.on_create(address_name);
 					return taxjar_integration._use_new_address(frm, address_name, save_after);
 				});
 		},
@@ -2228,6 +2314,10 @@ taxjar_integration.apply_region_exemption = function (frm) {
 	// writes to the document as well as reading it, so running it mid-write
 	// would put a set_value of its own between erpnext's.
 	if (taxjar_integration.party_details_are_updating(frm)) return;
+
+	// The exemption section is hidden on an imported sale, whose tax came from
+	// its integration. Nothing to lock.
+	if (taxjar_integration.is_imported(frm)) return;
 
 	// Locking a transaction's exemption fields is a statement that TaxJar has
 	// decided the matter. For a company it does not serve it has decided nothing,
@@ -2377,6 +2467,22 @@ taxjar_integration._render_empty_status = function (frm, wrapper) {
 taxjar_integration.render_status_cards = function (frm) {
 	if (!frm.fields_dict.taxjar_status_html) return;
 	const wrapper = frm.fields_dict.taxjar_status_html.$wrapper;
+
+	// The section heading names what is under it. Frappe keeps one form
+	// object for every document of a doctype, so it is put back as well.
+	const section = frm.fields_dict.taxjar_status_section;
+	if (section && section.df) {
+		// An imported sale's card carries its own "Tax Handling" heading, so the
+		// section heading would say it twice.
+		const head = section.wrapper ? $(section.wrapper).find(".section-head").first() : $();
+		head.toggle(!taxjar_integration.is_imported(frm));
+	}
+
+	// Not "-" on three cards: one sentence that says who calculated the tax.
+	if (taxjar_integration.is_imported(frm)) {
+		taxjar_integration.render_tax_handling_status(frm, wrapper);
+		return;
+	}
 
 	if (!frm.doc.taxjar_nexus_reason && !frm.doc.taxjar_customer_taxable_reason) {
 		taxjar_integration._render_empty_status(frm, wrapper);
@@ -2848,7 +2954,8 @@ taxjar_integration.render_sync_status_sidebar_pill = function (frm) {
 		// its detail line says the same thing for an export as for a domestic
 		// sale - so the lookup would buy nothing and cost a round trip on every
 		// submitted invoice anyone opens.
-		if (frm.doc.docstatus !== 0) {
+		// A draft filed elsewhere is settled too: its address decides nothing.
+		if (frm.doc.docstatus !== 0 || taxjar_integration.tax_handling(frm).filed_elsewhere) {
 			taxjar_integration._render_taxjar_sync_status_pill(frm);
 			return;
 		}
@@ -2925,7 +3032,17 @@ taxjar_integration._render_taxjar_not_enabled_link = function (frm) {
 // that in the past tense would claim to know something that was never written
 // down. "Removed from TaxJar" is only ever a recorded fact; nothing in the
 // current configuration can infer it.
-taxjar_integration.exclusion_reason_text = function (reason, is_current) {
+taxjar_integration.exclusion_reason_text = function (reason, is_current, platform) {
+	// Written by the integration that imported the sale (issue #38). The
+	// platform is named when the caller knows it.
+	if (reason === "Calculated and Filed Elsewhere") {
+		return platform
+			? __("Sales tax was calculated and filed by {0}, so this invoice is not sent to TaxJar.", [
+					platform,
+			  ])
+			: __("Sales tax was calculated and filed by the platform that imported this sale, so it is not sent to TaxJar.");
+	}
+
 	if (reason === "TaxJar Disabled") {
 		return is_current
 			? __("TaxJar is switched off for this site.")
@@ -3004,21 +3121,30 @@ taxjar_integration.exclusion_reason_action = function (reason) {
 // screens that show this body keep their own stylesheets, and the link would
 // otherwise be written twice.
 taxjar_integration.sync_info_body = function (text, action) {
-	const $body = $("<div>").text(text);
+	const $body = $("<div>").append($("<div>").text(text));
 	if (action) {
-		$body.append(
-			" ",
-			$("<a>")
-				.attr("href", action.href)
-				.css({ color: "inherit", "text-decoration": "none", "white-space": "nowrap" })
-				.append(
-					$("<span>").text(action.label).css("text-decoration", "underline"),
-					" \u2192"
-				)
-		);
+		// Frappe's own button, under the sentence, rather than a link inside it:
+		// the action is the one thing to do next, and a button says so.
+		const button = frappe.ui.button({
+			label: action.label,
+			size: "sm",
+			icon_right: "arrow-right",
+			onclick: () => (action.onclick ? action.onclick() : taxjar_integration.go_to(action.href)),
+		});
+		$body.append($("<div>").css("margin-top", "8px").append(button));
 	}
 
 	return $body;
+};
+
+// Open a desk path in the same page, without a reload.
+taxjar_integration.go_to = function (href) {
+	const match = /^\/app\/(.+)$/.exec(href || "");
+	if (match && frappe.set_route) {
+		frappe.set_route(match[1].split("/").map(decodeURIComponent));
+	} else {
+		window.location.assign(href);
+	}
 };
 
 taxjar_integration._render_taxjar_sync_status_pill = function (frm, export_to) {
@@ -3036,7 +3162,19 @@ taxjar_integration._render_taxjar_sync_status_pill = function (frm, export_to) {
 	// report on what happened, not a setting the reader can go and change.
 	let info_action = null;
 
-	if (frm.doc.docstatus === 0 && export_excluded) {
+	const handling = taxjar_integration.tax_handling(frm);
+
+	if (handling.filed_elsewhere) {
+		// Settled from the draft on: the integration said someone else files
+		// this sale, so it is never sent. The same word the page uses.
+		label = __("Excluded");
+		color = taxjar_integration.SYNC_STATUS_COLORS.Excluded;
+		info_text = taxjar_integration.exclusion_reason_text(
+			"Calculated and Filed Elsewhere",
+			false,
+			handling.platform
+		);
+	} else if (frm.doc.docstatus === 0 && export_excluded) {
 		// A draft is told what to do rather than given a status, because nothing
 		// syncs before submit. An export the company keeps out is the one draft
 		// whose answer is already settled, so the submit will exclude it and
@@ -3057,7 +3195,17 @@ taxjar_integration._render_taxjar_sync_status_pill = function (frm, export_to) {
 	} else if (status === "Queued") {
 		label = __("Queued");
 		color = taxjar_integration.SYNC_STATUS_COLORS[status];
-		info_text = __("Queued for sync");
+		// A refund that waits for its original says which one.
+		info_text = frm.doc.taxjar_sync_error || __("Queued for sync");
+		// The fix is on the original, failed or still queued: its sync sends
+		// this credit note.
+		const waiting = frm.doc.taxjar_sync_error || "";
+		if (frm.doc.is_return && frm.doc.return_against && /^The original transaction .+ (failed to sync|is not synced with TaxJar yet)/.test(waiting)) {
+			info_action = {
+				label: __("Open Original Invoice"),
+				href: `/app/sales-invoice/${encodeURIComponent(frm.doc.return_against)}`,
+			};
+		}
 	} else if (status === "Synced") {
 		label = cancelled ? __("Cancelled") : __("Synced");
 		color = cancelled ? "gray" : taxjar_integration.SYNC_STATUS_COLORS[status];
@@ -3067,10 +3215,17 @@ taxjar_integration._render_taxjar_sync_status_pill = function (frm, export_to) {
 		info_text = frm.doc.taxjar_last_synced
 			? taxjar_integration._synced_ago_text(frm.doc.taxjar_last_synced)
 			: __("Synced with TaxJar");
+		if (handling.files_to_taxjar && !cancelled) {
+			// Two sentences: the first one ends without a full stop.
+			if (!info_text.endsWith(".")) info_text += ".";
+			info_text += " " + __("Tax calculated by {0}.", [handling.platform]);
+		}
 	} else if (status === "Failed") {
 		label = cancelled ? __("Failed to Cancel") : __("Failed");
 		color = taxjar_integration.SYNC_STATUS_COLORS[status];
 		info_text = frm.doc.taxjar_sync_error || __("Unknown error");
+		// A filing held for data that a user must fix links to the record.
+		info_action = taxjar_integration.held_filing_action(frm.doc.taxjar_sync_error, frm.doc, frm);
 	} else {
 		// Excluded: submitted, and deliberately not sent. The pill used to stop
 		// at the word and leave the reader to go and compare the settings
@@ -3350,4 +3505,806 @@ taxjar_integration.render_product_tax_category_summary = function ($wrapper, sum
 			${last_updated}
 		</div>
 	`);
+};
+
+// ── Sales tax calculated by an integration (issue #38) ──
+// An integration that imports a sale sets taxjar_tax_handling on it. The server
+// then keeps the integration's tax rows and never asks TaxJar (see
+// external_tax.py). The form says who calculated the tax, and shows none of the
+// TaxJar dialogs, cards or messages that do not apply.
+taxjar_integration.TAX_HANDLING = {
+	CALCULATED_ELSEWHERE: "Calculated Elsewhere, Filed by ERPNext",
+	CALCULATED_AND_FILED_ELSEWHERE: "Calculated and Filed Elsewhere",
+};
+
+// The one reader on the desk. The server writes the resolved value on every
+// save, and the ERPNext mappers copy it, so the field on the form is the answer.
+taxjar_integration.tax_handling = function (frm) {
+	const doc = (frm && frm.doc) || {};
+	const value = doc.taxjar_tax_handling || "";
+	const { CALCULATED_ELSEWHERE, CALCULATED_AND_FILED_ELSEWHERE } = taxjar_integration.TAX_HANDLING;
+	return {
+		value,
+		external: value === CALCULATED_ELSEWHERE || value === CALCULATED_AND_FILED_ELSEWHERE,
+		files_to_taxjar: value === CALCULATED_ELSEWHERE,
+		filed_elsewhere: value === CALCULATED_AND_FILED_ELSEWHERE,
+		platform: (doc.taxjar_tax_handling_platform || "").trim() || __("External Integration"),
+	};
+};
+
+taxjar_integration.is_imported = function (frm) {
+	return taxjar_integration.tax_handling(frm).external;
+};
+
+taxjar_integration._tax_handling_onload = function (frm) {
+	return ((frm && frm.doc && frm.doc.__onload) || {}).taxjar_tax_handling || {};
+};
+
+taxjar_integration.tax_handling_sentence = function (frm) {
+	// Kept short: the order it came from is on the TaxJar tab card.
+	const handling = taxjar_integration.tax_handling(frm);
+	return handling.filed_elsewhere
+		? __("Sales tax was calculated and filed by {0}.", [handling.platform])
+		: __("Sales tax was calculated by {0}.", [handling.platform]);
+};
+
+// A link in the strip that does something on the form. The strip is HTML, so
+// the click is bound after the strip is drawn.
+taxjar_integration._strip_link = function (frm, css_class, label, on_click) {
+	frm.layout.message.find(`.${css_class}`).on("click", (e) => {
+		e.preventDefault();
+		on_click();
+	});
+	return label;
+};
+
+taxjar_integration.open_taxjar_tab = function (frm) {
+	const tab = frm.get_field && frm.get_field("taxjar_tab");
+	if (tab && tab.tab && tab.tab.set_active) tab.tab.set_active();
+	else $(`[data-fieldname="taxjar_tab"]`).first().trigger("click");
+	const card = frm.fields_dict.taxjar_status_html;
+	if (card && card.$wrapper && card.$wrapper[0]) {
+		setTimeout(() => card.$wrapper[0].scrollIntoView({ block: "center", behavior: "smooth" }), 150);
+	}
+};
+
+// The strip. Its one slot shows the most important fact, in one line:
+// 1. the draft mixes tax from two systems and cannot be submitted (yellow,
+//    links to the details on the TaxJar tab);
+// 2. the user changed items after the import (yellow, with the tax at the
+//    imported rate and a button that applies it);
+// 3. who calculated the tax (blue).
+taxjar_integration.show_tax_handling_message = function (frm) {
+	const escape = frappe.utils.escape_html;
+	const summary = taxjar_integration._tax_handling_onload(frm);
+
+	if (summary.conflict && frm.doc.docstatus === 0) {
+		taxjar_integration._set_tax_message(
+			frm,
+			`${escape(taxjar_integration._conflict_sentence(frm, summary))} <a href="#" class="taxjar-open-handling">${escape(
+				__("See Details")
+			)} →</a>`,
+			"yellow"
+		);
+		taxjar_integration._strip_link(frm, "taxjar-open-handling", "", () =>
+			taxjar_integration.open_taxjar_tab(frm)
+		);
+		return;
+	}
+
+	if (frm._taxjar_imported_items_changed && frm.doc.docstatus === 0) {
+		taxjar_integration._show_items_changed_message(frm);
+		return;
+	}
+
+	taxjar_integration._set_tax_message(frm, escape(taxjar_integration.tax_handling_sentence(frm)), "blue");
+};
+
+// The mixed draft in one plain sentence, with the names in it.
+taxjar_integration._conflict_sentence = function (frm, summary) {
+	const groups = (summary.conflict_detail || {}).groups || [];
+	const who = (group) => (group.value ? group.platform || __("External Integration") : "TaxJar");
+	const imported = groups.find((group) => group.value && group.name) || {};
+	const by_hand = groups.find((group) => !group.name);
+	if (summary.conflict === "items" && by_hand) {
+		return __("{1} calculated the tax for this order, but additional items ({0}) were added in ERPNext. Please keep only the {1} items to ensure accurate tax values.", [
+			(by_hand.items || []).join(", "),
+			who(imported),
+		]);
+	}
+	const named = groups.filter((group) => group.name);
+	if (named.length >= 2) {
+		return __("{0} has tax from {1} and {2} has tax from {3}. Bill each order on its own invoice before you submit.", [
+			named[0].name,
+			who(named[0]),
+			named[1].name,
+			who(named[1]),
+		]);
+	}
+	return __("Some items of this invoice have tax from another system. Bill them on their own invoice before you submit.");
+};
+
+taxjar_integration._num = (value) => Number(value) || 0;
+
+// The tax at a platform's rate cannot be worked out on the form: an integration
+// imports the tax as fixed amounts, ERPNext then keeps no tax per item, and
+// a rate over the whole sale is wrong when some items are not taxable. So a
+// change to an imported draft is not recommended, and the form offers to
+// reset it.
+taxjar_integration._items_changed_text = function (frm) {
+	return __("Some values changed after this transaction was imported from {0}, and the tax is not updated. Changing an imported transaction is not recommended.", [
+		taxjar_integration.tax_handling(frm).platform,
+	]);
+};
+
+// Back to the saved document: the user's unsaved changes are dropped.
+taxjar_integration.reset_imported_changes = function (frm) {
+	taxjar_integration.reset_imported_item_changes(frm);
+	return frm.reload_doc();
+};
+
+taxjar_integration._show_items_changed_message = function (frm) {
+	const escape = frappe.utils.escape_html;
+	taxjar_integration._set_tax_message(
+		frm,
+		`${escape(taxjar_integration._items_changed_text(frm))} <a href="#" class="taxjar-reset-changes">${escape(
+			__("Reset Changes")
+		)} →</a>`,
+		"yellow"
+	);
+	taxjar_integration._strip_link(frm, "taxjar-reset-changes", "", () => taxjar_integration.reset_imported_changes(frm));
+};
+
+// At save: an imported draft whose items changed gets a dialog. Reset Changes
+// stops the save and drops the changes; Continue saves them.
+taxjar_integration.confirm_imported_items_changed = function (frm) {
+	if (!frm._taxjar_imported_items_changed || frm.doc.docstatus !== 0 || !taxjar_integration.is_imported(frm)) {
+		return Promise.resolve();
+	}
+	return new Promise((resolve) => {
+		let settled = false;
+		const settle = (proceed) => {
+			if (settled) return;
+			settled = true;
+			if (!proceed) frappe.validated = false;
+			resolve();
+		};
+		const d = new frappe.ui.Dialog({
+			title: __("Changes Not Recommended"),
+			fields: [
+				{
+					fieldtype: "HTML",
+					options: `<p>${frappe.utils.escape_html(taxjar_integration._items_changed_text(frm))}</p>`,
+				},
+			],
+			primary_action_label: __("Reset Changes"),
+			primary_action() {
+				// Settle before hide: hide() runs on_hide, which settles as a stop.
+				settle(false);
+				d.hide();
+				taxjar_integration.reset_imported_changes(frm);
+			},
+			secondary_action_label: __("Continue"),
+			secondary_action() {
+				settle(true);
+				d.hide();
+			},
+			on_hide() {
+				settle(false);
+			},
+		});
+		d.show();
+	});
+};
+
+// The docs section that explains an imported sale with no Tax Handling.
+taxjar_integration.UNMARKED_IMPORT_DOCS_URL =
+	"https://regional.frappe.io/usa/sales-tax/marketplace-sales/tax-computation#unmarked-imported-sales";
+
+// The strip and the extra-charges dialog say the same thing.
+taxjar_integration.unmarked_import_text = () =>
+	__(
+		"This transaction looks imported from an external integration that did not set its Tax Handling, which leads to double taxation. Please go through the documentation to fix this."
+	);
+
+taxjar_integration.unmarked_import_docs_link = () =>
+	`<a href="${taxjar_integration.UNMARKED_IMPORT_DOCS_URL}" target="_blank" rel="noopener noreferrer">${frappe.utils.escape_html(
+		__("Refer Docs")
+	)} →</a>`;
+
+// The safety net: no value, but the document looks imported and TaxJar added
+// tax on top of the imported tax. A hint, never a block. Returns true when it
+// took the strip.
+taxjar_integration.show_imported_without_handling_message = function (frm) {
+	const summary = taxjar_integration._tax_handling_onload(frm);
+	if (!summary.looks_imported || !summary.double_tax || frm.is_new()) return false;
+	taxjar_integration._set_tax_message(
+		frm,
+		`${frappe.utils.escape_html(taxjar_integration.unmarked_import_text())} ${taxjar_integration.unmarked_import_docs_link()}`,
+		"orange"
+	);
+	return true;
+};
+
+// ── The TaxJar tab: cards, not paragraphs ──
+// The same cards as the Tax Applicability Matrix, so the tab reads the same
+// way for every sale: who calculated the tax → who files it → how much.
+taxjar_integration.render_tax_handling_status = function (frm, wrapper) {
+	taxjar_integration._inject_status_card_styles();
+	taxjar_integration._inject_tax_handling_styles();
+
+	const summary = taxjar_integration._tax_handling_onload(frm);
+	if (summary.conflict && frm.doc.docstatus === 0) {
+		wrapper.html(taxjar_integration._tax_handling_conflict_card(frm, summary));
+		// One button, the recommended fix: keep the imported items, which
+		// removes the items added in ERPNext. Two imported orders have no recommended
+		// pick, so they get no button (the submit dialog asks which to keep).
+		const removals = taxjar_integration._recommended_removals(summary);
+		if (removals) {
+			const groups = (summary.conflict_detail || {}).groups || [];
+			const platform = (groups.find((group) => group.name) || {}).platform || __("External Integration");
+			wrapper.find(".taxjar-handling-conflict-action").append(
+				frappe.ui.button({
+					label: __("Keep {0} Items", [platform]),
+					size: "sm",
+					onclick: () => taxjar_integration.remove_groups(frm, summary, removals),
+				})
+			);
+		} else {
+			// No recommended pick: the user chooses in the same dialog as the
+			// submit, which saves here and does not submit.
+			wrapper.find(".taxjar-handling-conflict-action").append(
+				frappe.ui.button({
+					label: __("Choose Items to Keep"),
+					size: "sm",
+					onclick: () => taxjar_integration.show_split_dialog(frm, summary, { submit: false }),
+				})
+			);
+		}
+		return;
+	}
+
+	wrapper.html(taxjar_integration._tax_handling_card(frm, summary));
+	// Frappe's icon button, ghost, with its own tooltip: the component
+	// explorer's pattern for a help affordance.
+	wrapper.find(".taxjar-handling-info").replaceWith(
+		frappe.ui.button({
+			icon: "info",
+			variant: "ghost",
+			size: "sm",
+			tooltip: {
+				text: taxjar_integration._tax_handling_help(frm),
+				text_align: "start",
+			},
+		})
+	);
+};
+
+// The help text names who does what, for the value on this sale.
+taxjar_integration._tax_handling_help = function (frm) {
+	const handling = taxjar_integration.tax_handling(frm);
+	return handling.filed_elsewhere
+		? __("{0} calculates the sales tax for this transaction and files it. ERPNext does not sync it to TaxJar.", [
+				handling.platform,
+		  ])
+		: __("The sales tax for this transaction is calculated by {0}, and ERPNext syncs it to TaxJar.", [handling.platform]);
+};
+
+// frappe-ui: one line, under the header, separates the sections; the two
+// halves are told apart by their labels and the space between them, with no
+// vertical line ("a border needs a reason").
+// Design 2c (Tax Handling Screens v2): one card with two equal halves, who
+// calculated the tax and who files it. The order link sits under Calculated
+// By on a Delivery Note and an invoice. No status column: the sidebar pill
+// already shows the sync state.
+taxjar_integration._tax_handling_card = function (frm, summary) {
+	const escape = frappe.utils.escape_html;
+	const handling = taxjar_integration.tax_handling(frm);
+	const parents = summary.parents || [];
+	const from =
+		parents.length === 1 && frm.doc.doctype !== "Sales Order"
+			? `<span class="taxjar-handling-sub">${__("From {0}", [
+					`<a href="/app/sales-order/${encodeURIComponent(parents[0])}">${escape(parents[0])}</a>`,
+			  ])}</span>`
+			: "";
+	const who = (mark, name, after = "") =>
+		`<span class="taxjar-handling-who">${mark}<span class="taxjar-handling-name">${escape(name)}</span>${after}</span>`;
+	const platform = who(taxjar_integration.platform_avatar_html(handling.platform), handling.platform);
+	const filer = handling.filed_elsewhere
+		? platform
+		: who(
+				frappe.ui.avatar.html({
+					image: taxjar_integration.ERPNEXT_LOGO_URL,
+					label: "ERPNext",
+					size: "xs",
+					shape: "square",
+				}),
+				"ERPNext",
+				`<span class="taxjar-handling-via">${escape(__("via TaxJar"))}</span>`
+		  );
+	return `
+		<div class="taxjar-handling-card">
+			<div class="taxjar-handling-head">
+				<span>${escape(__("Tax Handling"))}</span>
+				<span class="taxjar-handling-info"></span>
+			</div>
+			${frappe.ui.divider.html()}
+			<div class="taxjar-handling-halves">
+				<div class="taxjar-handling-half">
+					<span class="taxjar-handling-label">${escape(__("Calculated By"))}</span>
+					${platform}
+					${from}
+				</div>
+				<div class="taxjar-handling-half">
+					<span class="taxjar-handling-label">${escape(__("Filed By"))}</span>
+					${filer}
+				</div>
+			</div>
+		</div>`;
+};
+
+// A draft that mixes tax handling: one row for each group of items, and a
+// button that keeps that group on this document.
+// The groups of a mixed draft as a table: the card and the submit dialog show
+// the same one. With `pick`, each row gets a checkbox (the address picker's
+// look): the rows in pick.selected are checked, the rows in pick.recommended
+// have a badge.
+taxjar_integration._conflict_table_html = function (summary, pick = null) {
+	const escape = frappe.utils.escape_html;
+	const groups = (summary.conflict_detail || {}).groups || [];
+	const rows = groups
+		.map((group, index) => {
+			const source = group.name
+				? `<a href="/app/${group.doctype.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(group.name)}">${escape(
+						group.name
+				  )}</a>`
+				: `<span class="text-muted">${escape(__("Added in ERPNext"))}</span>`;
+			const who = group.value ? group.platform || __("External Integration") : "TaxJar";
+			const items = escape((group.items || []).join(", "));
+			if (!pick) {
+				return `<tr>
+				<td>${items}</td>
+				<td>${source}</td>
+				<td>${taxjar_integration.platform_badge_html(who)}</td>
+			</tr>`;
+			}
+			const selected = pick.selected.includes(index);
+			const badge =
+				(pick.recommended || []).includes(index)
+					? ` ${frappe.ui.badge.html({ label: __("Recommended"), theme: "gray", size: "sm" })}`
+					: "";
+			return `<tr data-group="${index}" class="taxjar-address-row ${selected ? "taxjar-address-row-selected" : ""}">
+				<td class="taxjar-address-radio-cell">
+					<input type="checkbox" name="taxjar_keep_group" value="${index}" ${selected ? "checked" : ""}>
+				</td>
+				<td>${items}${badge}</td>
+				<td>${source}</td>
+				<td>${taxjar_integration.platform_badge_html(who)}</td>
+			</tr>`;
+		})
+		.join("");
+	return `<table class="table table-sm ${pick ? "taxjar-address-table" : ""}">
+				<thead><tr>
+					${pick ? '<th style="width:36px"></th>' : ""}
+					<th>${escape(__("Items"))}</th><th>${escape(__("From"))}</th>
+					<th>${escape(__("Tax Calculated By"))}</th>
+				</tr></thead>
+				<tbody>${rows}</tbody>
+			</table>`;
+};
+
+taxjar_integration._tax_handling_conflict_card = function (frm, summary) {
+	const escape = frappe.utils.escape_html;
+	const note =
+		taxjar_integration._recommended_removals(summary)
+			? __("Keep only the {0} items, so the tax stays accurate. Bill the items added in ERPNext on a separate invoice.", [
+					(((summary.conflict_detail || {}).groups || []).find((group) => group.name) || {}).platform || __("External Integration"),
+			  ])
+			: __("Bill the orders of each system on their own invoice. Choose the items to keep on this one.");
+	return `
+		<div class="taxjar-handling-conflict">
+			<div class="taxjar-handling-conflict-title">${escape(
+				__("One {0} cannot carry tax from two systems", [__(frm.doc.doctype)])
+			)}</div>
+			${taxjar_integration._conflict_table_html(summary)}
+			<div class="taxjar-handling-note">${escape(note)}</div>
+			<div class="taxjar-handling-conflict-action" style="margin-top: 8px"></div>
+		</div>`;
+};
+
+// Where a group's tax comes from: its Tax Handling value. Items added in
+// ERPNext have none, so TaxJar calculates their tax.
+taxjar_integration._group_source = (group) => group.value || "";
+
+// The groups to remove when the fix is clear: the items added in ERPNext,
+// when every imported order on the draft has one source. null otherwise
+// (for example orders from two sources: the user must choose).
+taxjar_integration._recommended_removals = function (summary) {
+	const groups = (summary.conflict_detail || {}).groups || [];
+	const added = groups.map((group, index) => (group.name ? null : index)).filter((index) => index !== null);
+	const sources = new Set(groups.filter((group) => group.name).map(taxjar_integration._group_source));
+	return added.length && sources.size === 1 && !sources.has("") ? added : null;
+};
+
+// The groups to keep when the fix is clear: every group outside the
+// recommended removals. null otherwise.
+taxjar_integration._recommended_keeps = function (summary) {
+	const removals = taxjar_integration._recommended_removals(summary);
+	if (!removals) return null;
+	const groups = (summary.conflict_detail || {}).groups || [];
+	return groups.map((_group, index) => index).filter((index) => !removals.includes(index));
+};
+
+// True when the groups kept can stay on one document: at least one group, and
+// one source.
+taxjar_integration._keeps_one_source = function (summary, keeps) {
+	const groups = (summary.conflict_detail || {}).groups || [];
+	const kept = groups.filter((_group, index) => keeps.includes(index));
+	return kept.length > 0 && new Set(kept.map(taxjar_integration._group_source)).size === 1;
+};
+
+// Remove the item rows of the given groups, then save (and submit). Rows that
+// came from an order stay unbilled on it, ready for their own document.
+taxjar_integration.remove_groups = function (frm, summary, indexes, then_submit = false) {
+	const groups = (summary.conflict_detail || {}).groups || [];
+	const remove = new Set(indexes.flatMap((index) => (groups[index] || {}).rows || []));
+	if (!remove.size) return Promise.resolve();
+	const grid = frm.get_field("items").grid;
+	(frm.doc.items || [])
+		.filter((row) => remove.has(row.name))
+		.forEach((row) => {
+			const grid_row = grid.grid_rows_by_docname && grid.grid_rows_by_docname[row.name];
+			if (grid_row) grid_row.remove();
+			else frappe.model.clear_doc(row.doctype, row.name);
+		});
+	frm.refresh_field("items");
+	return frm.save().then(() => (then_submit ? frm.save("Submit") : null));
+};
+
+// Before the submit: a mixed document gets a dialog that fixes it and goes on.
+// The server blocks the same case for every other route.
+taxjar_integration.confirm_tax_handling_before_submit = function (frm) {
+	if (!taxjar_integration.is_imported(frm) || frm.doc.docstatus !== 0) return Promise.resolve();
+	return frappe
+		.xcall("taxjar_integration.taxjar_integration.external_tax.get_tax_handling_summary", {
+			doctype: frm.doc.doctype,
+			name: frm.doc.name,
+		})
+		.then((summary) => {
+			if (!summary || !summary.conflict) return;
+			frappe.validated = false;
+			taxjar_integration.show_split_dialog(frm, summary);
+		});
+};
+
+// The user picks the items to keep, the same word as the card's button. A
+// draft can mix more than two groups, so each group has a checkbox. The
+// recommended groups (the imported items) start checked. Without a
+// recommendation (orders from two or more systems), the groups of the first
+// imported system start checked. What is kept must have one source.
+// options.submit (default true): Keep & Submit at the submit; Keep & Save from
+// the card.
+taxjar_integration.show_split_dialog = function (frm, summary, options = {}) {
+	const submit = options.submit !== false;
+	const escape = frappe.utils.escape_html;
+	const groups = (summary.conflict_detail || {}).groups || [];
+	const recommended = taxjar_integration._recommended_keeps(summary);
+	const source = taxjar_integration._group_source(groups.find((group) => group.value) || groups[0] || {});
+	let selected =
+		recommended ||
+		groups
+			.map((group, index) => (taxjar_integration._group_source(group) === source ? index : null))
+			.filter((index) => index !== null);
+	const text = recommended
+		? taxjar_integration._conflict_sentence(frm, summary)
+		: __("The tax of these orders comes from different systems, and one {0} can file the tax of one system only. Please keep the orders of one system, and bill the others on a separate {0}.", [
+				__(frm.doc.doctype),
+		  ]);
+	taxjar_integration._inject_address_picker_styles();
+	const d = new frappe.ui.Dialog({
+		title: __("Choose Items to Keep"),
+		// Wide enough that the order name and the logos stay on one line.
+		size: "large",
+		fields: [
+			{
+				fieldtype: "HTML",
+				options: `<p>${escape(text)}</p>
+					${taxjar_integration._conflict_table_html(summary, { selected, recommended })}`,
+			},
+		],
+		primary_action_label: submit ? __("Keep & Submit") : __("Keep & Save"),
+		primary_action() {
+			if (!taxjar_integration._keeps_one_source(summary, selected)) {
+				frappe.show_alert({
+					message: __("Keep items whose tax comes from one system."),
+					indicator: "orange",
+				});
+				return;
+			}
+			d.hide();
+			const removals = groups.map((_group, index) => index).filter((index) => !selected.includes(index));
+			taxjar_integration.remove_groups(frm, summary, removals, submit);
+		},
+		secondary_action_label: __("Cancel"),
+		secondary_action() {
+			d.hide();
+		},
+	});
+	d.$wrapper.on("click", "tr[data-group]", function (event) {
+		if ($(event.target).closest("a, input").length) return;
+		const $box = $(this).find('input[name="taxjar_keep_group"]');
+		$box.prop("checked", !$box.prop("checked")).trigger("change");
+	});
+	d.$wrapper.on("change", 'input[name="taxjar_keep_group"]', function () {
+		selected = d.$wrapper
+			.find('input[name="taxjar_keep_group"]:checked')
+			.map((_i, box) => cint(box.value))
+			.get();
+		$(this).closest("tr").toggleClass("taxjar-address-row-selected", $(this).prop("checked"));
+	});
+	d.show();
+	return d;
+};
+
+// What a held filing asks for, as a link to the record that fixes it. The
+// messages are the server's own (external_tax.py), so they are matched here.
+taxjar_integration.held_filing_action = function (error, doc, frm) {
+	if (!error) return null;
+	const account = error.match(/^"(.+?)" has no Account Type/);
+	if (account) return { label: __("Open Account"), href: `/app/account/${encodeURIComponent(account[1])}` };
+	const address = error.match(/^The address "(.+?)" has no Country/);
+	if (address) return { label: __("Open Address"), href: `/app/address/${encodeURIComponent(address[1])}` };
+	// No address: the same dialogs as a draft, ending in a filing to the pick.
+	const no_address = /^This invoice has no address, please (add an address|select one of the addresses)/.exec(error);
+	if (no_address && frm) {
+		return {
+			label: no_address[1] === "add an address" ? __("Add Address") : __("Select Address"),
+			onclick: () => taxjar_integration.amend_with_address(frm),
+		};
+	}
+	return null;
+};
+
+// A submitted imported invoice with no address: pick one of the customer's
+// addresses, or create one. A submitted invoice cannot take an address, so the
+// server cancels it and amends it with the pick. The user submits the amended
+// draft, and the submit files it.
+taxjar_integration.amend_with_address = function (frm) {
+	const amend = (address_name) =>
+		new Promise((resolve) => {
+			frappe.confirm(
+				__("This cancels {0} and opens an amended copy with this address. You can then proceed to submit the amended document for syncing.", [
+					frm.doc.name,
+				]),
+				() =>
+					frappe
+						.xcall("taxjar_integration.taxjar_integration.taxjar_integration.amend_with_address", {
+							invoice_name: frm.doc.name,
+							address_name,
+						})
+						.then((amended) => frappe.set_route("Form", "Sales Invoice", amended))
+						.then(resolve),
+				resolve
+			);
+		});
+	return frappe
+		.xcall("taxjar_integration.taxjar_integration.taxjar_integration.get_customer_addresses", {
+			customer: frm.doc.customer,
+		})
+		.then((addresses) => {
+			if (addresses && addresses.length) {
+				taxjar_integration.show_address_picker_dialog(frm, addresses, {
+					title: __("Select Address"),
+					intro: __("Select the address for this invoice, or add a new one."),
+					on_pick: amend,
+				});
+			} else {
+				taxjar_integration._open_new_address(frm, { on_create: amend });
+			}
+		});
+};
+
+taxjar_integration._inject_tax_handling_styles = function () {
+	if (document.getElementById("taxjar-tax-handling-styles")) return;
+	const style = document.createElement("style");
+	style.id = "taxjar-tax-handling-styles";
+	style.textContent = `
+		.taxjar-handling-note {
+			margin-top: 8px;
+			font-size: var(--text-sm);
+			color: var(--text-muted);
+		}
+		/* frappe-ui card: no Card component, the surface is built from tokens -
+		   surface-base, rounded-6, the default outline-gray-1 border, p-4. Full
+		   width of the section, so the two halves balance. */
+		.taxjar-handling-card {
+			margin: 4px 0 20px;
+			border: 1px solid var(--outline-gray-1);
+			border-radius: var(--radius-6);
+			background: var(--surface-base, var(--fg-color));
+			color: var(--ink-gray-8);
+		}
+		.taxjar-handling-card .es-divider { border-color: var(--outline-gray-1); background: var(--outline-gray-1); }
+		.taxjar-handling-head {
+			display: flex; justify-content: space-between; align-items: center; gap: 12px;
+			padding: 12px 16px; font-size: var(--text-base); font-weight: 600; line-height: 1.35;
+		}
+		.taxjar-handling-halves { display: flex; align-items: stretch; }
+		.taxjar-handling-half {
+			flex: 1 1 0; min-width: 0; padding: 16px;
+			display: flex; flex-direction: column; gap: 6px;
+		}
+		/* Quiet label and meta: text-sm, ink-gray-5. Value: text-base, ink-gray-8. */
+		.taxjar-handling-label, .taxjar-handling-sub {
+			font-size: var(--text-sm); line-height: 1.35; color: var(--ink-gray-5);
+		}
+		.taxjar-handling-sub a { color: var(--ink-blue-link); text-decoration: none; }
+		.taxjar-handling-sub a:hover { text-decoration: underline; text-underline-offset: 2px; }
+		.taxjar-handling-who {
+			display: flex; align-items: center; gap: 8px; min-width: 0;
+			font-size: var(--text-base); line-height: 1.35; font-weight: 500; color: var(--ink-gray-8);
+		}
+		.taxjar-handling-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.taxjar-handling-via { color: var(--ink-gray-5); font-weight: 400; }
+		.taxjar-handling-who .es-avatar { flex: none; }
+		@media (max-width: 600px) {
+			.taxjar-handling-halves { flex-direction: column; }
+		}
+		.taxjar-handling-conflict {
+			border: 1px solid var(--border-color);
+			border-radius: var(--radius-lg);
+			padding: 16px;
+			margin-top: 4px;
+			margin-bottom: 20px;
+		}
+		.taxjar-handling-conflict-title { font-weight: 600; margin-bottom: 8px; }
+		.taxjar-handling-conflict .table { margin-bottom: 0; }
+	`;
+	document.head.appendChild(style);
+};
+
+// Child-table events that mean "the items changed" on an imported draft. The
+// imported tax is an "Actual" row, which ERPNext keeps at its amount.
+taxjar_integration.imported_item_events = function () {
+	const changed = (frm) => {
+		if (frm.doc.docstatus !== 0 || !taxjar_integration.is_imported(frm)) return;
+		frm._taxjar_imported_items_changed = true;
+		// After ERPNext's own handlers have worked out the new totals: this
+		// event runs first, and the estimate reads the net total.
+		clearTimeout(frm._taxjar_items_changed_timer);
+		frm._taxjar_items_changed_timer = setTimeout(
+			() => taxjar_integration.show_tax_handling_message(frm),
+			taxjar_integration.ITEMS_CHANGED_DELAY
+		);
+	};
+	const events = {};
+	["item_code", "qty", "rate", "discount_percentage", "discount_amount"].forEach((field) => {
+		events[field] = changed;
+	});
+	events.items_remove = changed;
+	return events;
+};
+
+// Long enough for ERPNext's calculate_taxes_and_totals after an item edit.
+taxjar_integration.ITEMS_CHANGED_DELAY = 300;
+
+taxjar_integration.reset_imported_item_changes = function (frm) {
+	frm._taxjar_imported_items_changed = false;
+};
+
+// ── Logos of the known marketplaces ──
+// Shown beside the platform name on an imported sale, so the reader sees at a
+// glance where the tax came from. Path data from Simple Icons 13.21.0
+// (simpleicons.org, CC0-1.0), with each brand's own colour; the marks are the
+// trademarks of their owners and name the platform only. A black mark uses
+// currentColor so it stays visible in the dark theme.
+taxjar_integration.PLATFORM_LOGOS = {
+	shopify: { title: "Shopify", color: "#7AB55C", path: "M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z" },
+	// The "a" in squid ink and the smile in orange: the colours of the logo on
+	// press.aboutamazon.com/logos. The "a" turns white in the dark theme, as on
+	// Amazon's logo for dark backgrounds.
+	amazon: {
+		title: "Amazon",
+		parts: [
+			{ color: "#161D26", dark: "#FFFFFF", path: "M6.61 11.802c0-1.005.247-1.863.743-2.577.495-.71 1.17-1.25 2.04-1.615.796-.335 1.756-.575 2.912-.72.39-.046 1.033-.103 1.92-.174v-.37c0-.93-.105-1.558-.3-1.875-.302-.43-.78-.65-1.44-.65h-.182c-.48.046-.896.196-1.246.46-.35.27-.575.63-.675 1.096-.06.3-.206.465-.435.51l-2.52-.315c-.248-.06-.372-.18-.372-.39 0-.046.007-.09.022-.15.247-1.29.855-2.25 1.82-2.88.976-.616 2.1-.975 3.39-1.05h.54c1.65 0 2.957.434 3.888 1.29.135.15.27.3.405.48.12.165.224.314.283.45.075.134.15.33.195.57.06.254.105.42.135.51.03.104.062.3.076.615.01.313.02.493.02.553v5.28c0 .376.06.72.165 1.036.105.313.21.54.315.674l.51.674c.09.136.136.256.136.36 0 .12-.06.226-.18.314-1.2 1.05-1.86 1.62-1.963 1.71-.165.135-.375.15-.63.045a6.062 6.062 0 01-.526-.496l-.31-.347a9.391 9.391 0 01-.317-.42l-.3-.435c-.81.886-1.603 1.44-2.4 1.665-.494.15-1.093.227-1.83.227-1.11 0-2.04-.343-2.76-1.034-.72-.69-1.08-1.665-1.08-2.94l-.05-.076zM10.363 11.364c0 .566.14 1.02.425 1.364.285.34.675.512 1.155.512.045 0 .106-.007.195-.02.09-.016.134-.023.166-.023.614-.16 1.08-.553 1.424-1.178.165-.28.285-.58.36-.91.09-.32.12-.59.135-.8.015-.195.015-.54.015-1.005v-.54c-.84 0-1.484.06-1.92.18-1.275.36-1.92 1.17-1.92 2.43l-.035-.02z" },
+			{ color: "#FF6200", path: "M.045 18.02c.072-.116.187-.124.348-.022 3.636 2.11 7.594 3.166 11.87 3.166 2.852 0 5.668-.533 8.447-1.595l.315-.14c.138-.06.234-.1.293-.13.226-.088.39-.046.525.13.12.174.09.336-.12.48-.256.19-.6.41-1.006.654-1.244.743-2.64 1.316-4.185 1.726a17.617 17.617 0 01-10.951-.577 17.88 17.88 0 01-5.43-3.35c-.1-.074-.151-.15-.151-.22 0-.047.021-.09.051-.13zM19.525 18.391c.03-.06.075-.11.132-.17.362-.243.714-.41 1.05-.5a8.094 8.094 0 011.612-.24c.14-.012.28 0 .41.03.65.06 1.05.168 1.172.33.063.09.099.228.099.39v.15c0 .51-.149 1.11-.424 1.8-.278.69-.664 1.248-1.156 1.68-.073.06-.14.09-.197.09-.03 0-.06 0-.09-.012-.09-.044-.107-.12-.064-.24.54-1.26.806-2.143.806-2.64 0-.15-.03-.27-.087-.344-.145-.166-.55-.257-1.224-.257-.243 0-.533.016-.87.046-.363.045-.7.09-1 .135-.09 0-.148-.014-.18-.044-.03-.03-.036-.047-.02-.077 0-.017.006-.03.02-.063v-.06z" },
+		],
+	},
+	ebay: { title: "eBay", color: "#E53238", path: "M6.056 12.132v-4.92h1.2v3.026c.59-.703 1.402-.906 2.202-.906 1.34 0 2.828.904 2.828 2.855 0 .233-.015.457-.06.668.24-.953 1.274-1.305 2.896-1.344.51-.018 1.095-.018 1.56-.018v-.135c0-.885-.556-1.244-1.53-1.244-.72 0-1.245.3-1.305.81h-1.275c.136-1.29 1.5-1.62 2.686-1.62 1.064 0 1.995.27 2.415 1.02l-.436-.84h1.41l2.055 4.125 2.055-4.126H24l-3.72 7.305h-1.346l1.07-2.04-2.33-4.38c.13.255.2.555.2.93v2.46c0 .346.01.69.04 1.005H16.8a6.543 6.543 0 01-.046-.765c-.603.734-1.32.96-2.32.96-1.48 0-2.272-.78-2.272-1.695 0-.15.015-.284.037-.405-.3 1.246-1.36 2.086-2.767 2.086-.87 0-1.694-.315-2.2-.93 0 .24-.015.494-.04.734h-1.18c.02-.39.04-.855.04-1.245v-1.05h-4.83c.065 1.095.818 1.74 1.853 1.74.718 0 1.355-.3 1.568-.93h1.24c-.24 1.29-1.61 1.725-2.79 1.725C.95 15.009 0 13.822 0 12.232c0-1.754.982-2.91 3.116-2.91 1.688 0 2.93.886 2.94 2.806v.005zm9.137.183c-1.095.034-1.77.233-1.77.95 0 .465.36.97 1.305.97 1.26 0 1.935-.69 1.935-1.814v-.13c-.45 0-.99.006-1.484.022h.012zm-6.06 1.875c1.11 0 1.876-.806 1.876-2.02s-.768-2.02-1.893-2.02c-1.11 0-1.89.806-1.89 2.02s.765 2.02 1.875 2.02h.03zm-4.35-2.514c-.044-1.125-.854-1.546-1.725-1.546-.944 0-1.694.474-1.815 1.546z" },
+	walmart: { title: "Walmart", color: "#0071CE", path: "M21.41818 9.10219c-.22048 0-.39583.12308-.39583.27297l.13393 1.51627c.01478.09132.12669.16185.26197.16185.13555-.00017.24705-.07065.26214-.16185l.13424-1.51627c0-.1499-.17555-.27297-.39645-.27297zM-.00002 10.3184s.59713 2.44699.69242 2.84417c.11123.46362.3117.63419.88954.51913l.37291-1.51718c.0945-.37683.1579-.64553.21866-1.02883h.01065c.04269.3871.10354.65314.18131 1.03017 0 0 .15176.68869.22949 1.05042.07795.36163.29482.5895.86083.46542l.88851-3.3633h-.71735l-.30339 1.45411c-.08155.42325-.15544.75396-.21251 1.14117h-.01022c-.05189-.38347-.11777-.70096-.20072-1.11331l-.31586-1.48197h-.7474l-.3378 1.44462c-.09569.43899-.18528.79337-.2422 1.16745h-.01023c-.05832-.35224-.13599-.7977-.22006-1.22261 0 0-.20074-1.03328-.27115-1.38946zm6.83845 0v3.3633h.68299v-3.3633zm9.6188 0v2.48118c0 .34202.0644.5817.20213.72811.12033.12806.31854.21094.55604.21094.20193 0 .40062-.0383.49426-.07317l-.0088-.53367c-.06968.01711-.1498.03078-.25942.03078-.23265 0-.31068-.149-.31068-.45611v-.94921h.59479v-.64351h-.59481v-.79533zm2.77885 0c-.11446.0027-.24452.08936-.32723.23277-.11062.19096-.09105.40434.03838.47923l1.3799.64254c.0862.03205.20323-.02912.27103-.14597.06814-.11745.0629-.2496-.0088-.3082l-1.24635-.8741c-.03237-.01874-.06877-.02717-.10693-.02627zm4.36427 0c-.03815-.0009-.0745.0075-.1068.02628l-1.2464.8741c-.07112.05846-.07653.1901-.0092.30734.00006.00013.00015.00023.00025.00036.00009.00016.00015.00033.00024.00049.06804.11686.18472.17803.27091.14598l1.38004-.64254c.12997-.0749.14861-.28827.03874-.47923-.08309-.1434-.21333-.23006-.32777-.23277zM5.312 11.0981c-.42444 0-.76136.11916-.94501.22529l.13442.46019c.16808-.10595.43566-.19366.68907-.19366.41954-.0011.48817.23728.48817.39012v.03613c-.9142-.0014-1.49164.31493-1.49164.9598 0 .3937.29399.76266.80512.76266.31466 0 .57778-.12554.73548-.32662h.01545s.10445.4367.67982.26969c-.03022-.18174-.04002-.37546-.04002-.60884v-.89849c0-.57263-.24452-1.07627-1.07086-1.07627zm4.08552 0c-.42739 0-.61944.2166-.7359.40034h-.01016v-.34335h-.65173v2.5266h.68658V12.2c0-.06945.00799-.1429.03223-.2068.05689-.1492.19565-.3237.41725-.3237.27704 0 .40667.2342.40667.57222v1.44h.68585v-1.4996c0-.06636.0091-.14622.02859-.20486.05639-.16969.20602-.30776.41201-.30776.28086 0 .41567.23012.41567.62788v1.38434h.68633v-1.48805c0-.78478-.39845-1.09555-.8483-1.09555-.19922 0-.35646.04996-.49863.13722-.1195.07334-.22655.17753-.32006.3147h-.0101c-.10853-.27228-.36375-.45192-.6963-.45192zm3.7702 0c-.42435 0-.76113.11916-.94495.22529l.13454.46019c.16792-.10595.43572-.19366.689-.19366.41926-.0011.48806.23728.48806.39012v.03613c-.91407-.0014-1.49164.31494-1.49164.9598 0 .3937.29418.76266.8056.76266.31441 0 .57759-.12554.735-.32662h.01557s.10437.4367.67982.26969c-.03027-.18174-.03996-.37546-.03996-.60884v-.89849c0-.57263-.24458-1.07627-1.07104-1.07627zm2.85129 0c-.26292 0-.56205.1697-.68761.53354h-.0191v-.47655h-.6181v2.5266h.70453V12.388c0-.06985.0042-.1307.01527-.1865.0521-.27102.25945-.44425.55696-.44425.08167 0 .1401.0088.20333.018v-.66151c-.05302-.0107-.0893-.01563-.15528-.01563zm4.35946 1.22067c-.01785-.00025-.03513.0026-.05134.0087l-1.3799.6418c-.12943.07519-.149.28868-.03838.47984.11028.1906.30469.28118.43415.20644l1.24634-.87349c.0717-.05929.07696-.19127.0088-.30862l.0006.00025c-.05507-.09558-.14292-.15388-.22027-.15492zm2.07955 0c-.07727.001-.1649.05934-.22012.15491l.00049-.00025c-.06781.11735-.06254.24934.0088.30862l1.2464.87349c.12921.07474.3238-.01584.43458-.20644.10986-.19116.09122-.40466-.03875-.47983l-1.38012-.64181c-.0162-.0061-.03344-.0089-.05128-.0087zm-16.75741.14518v.31519c0 .0466-.00406.09467-.01697.13673-.05286.17506-.23415.32303-.46086.32303-.18901 0-.33916-.1073-.33916-.33422 0-.34707.38204-.443.81699-.44073zm7.85577 0v.31519c0 .0466-.0041.09467-.0169.13673-.05287.17506-.23421.32303-.46093.32303-.18905 0-.3392-.1073-.3392-.33422 0-.34707.38209-.443.81703-.44073zm7.86138.48324c-.13506.00016-.24672.07024-.26148.16137l-.13393 1.5162c0 .15015.17535.27304.39583.27304.2209 0 .39645-.12289.39645-.27303l-.13424-1.51621c-.01509-.09113-.12659-.1612-.26214-.16137z" },
+	etsy: { title: "Etsy", color: "#F16521", path: "M8.559 2.445c0-.325.033-.52.59-.52h7.465c1.3 0 2.02 1.11 2.54 3.193l.42 1.666h1.27c.23-4.728.43-6.784.43-6.784s-3.196.36-5.09.36H6.635L1.521.196v1.37l1.725.326c1.21.24 1.5.496 1.6 1.606 0 0 .11 3.27.11 8.64 0 5.385-.09 8.61-.09 8.61 0 .973-.39 1.333-1.59 1.573l-1.722.33V24l5.13-.165h8.55c1.935 0 6.39.165 6.39.165.105-1.17.75-6.48.855-7.064h-1.2l-1.284 2.91c-1.005 2.28-2.476 2.445-4.11 2.445h-4.906c-1.63 0-2.415-.64-2.415-2.05V12.8s3.62 0 4.79.096c.912.064 1.463.325 1.76 1.598l.39 1.695h1.41l-.09-4.278.192-4.305h-1.391l-.45 1.89c-.283 1.244-.48 1.47-1.754 1.6-1.666.17-4.815.14-4.815.14V2.45h-.05z" },
+	// The mark of unicommerce.com/unicommerce-logo.svg without the word, in one
+	// flat colour from each of its gradients. The mark is wide, so it has its
+	// own square view box.
+	unicommerce: {
+		title: "Unicommerce",
+		viewBox: "5 -52 188 188",
+		parts: [
+			{ color: "#32ACD8", path: "m17.53 16.03v12.17c0.47 19.21 4.22 30.47 8.44 35.62 7.5 10.79 25.55 17.35 56.49 19.7l-21.56-0.24h-1.41c-38.44-0.46-51.1-20.16-53.45-48.76l-0.15-18.85h11.64" },
+			{ color: "#32ACD8", path: "m112.93 83.52c33.76-2.82 49.93-10.32 56.97-19.7 6.56-8.9 8.9-16.87 8.9-35.62v-3c6.1-1.42 9.38-2.35 12.9-8.45v0.47l-0.48 23.44c-3.14 23.67-16.87 39.38-51.56 42.77l-26.49 0.13" },
+			{ color: "#1A98D5", path: "m141.76 60.78h-4.91c-2.35-27.66-19.93-45-59.31-45.08h-16.64v45.08h-7.1c-15.87 0.47-22.9-12.19-23.37-25.72v-19.39h-13.37v12.53c0.47 19.21 4.22 30.47 8.44 35.62 7.5 10.79 25.55 18.29 56.96 19.7v-44.77h8.44c13.36 0 22.04 11.93 22.04 25.28v19.49c34.23-1.87 50.4-10.32 57.44-19.7 6.56-8.9 8.9-16.87 8.9-35.62v-3.01h-0.47c-4.92 1.88-9.43 4.67-11.48 12.19 0.47 15.02-11.49 22.97-25.55 23.44" },
+			{ color: "#7EB636", path: "m167.32 34.06c-2.04-4.06-2.85-8.62-2.34-13.13 0.47-7.02 7.01-12.66 15.46-13.13 6.1-0.94 8.44-3.28 12.2-7.01-0.47 13.12-0.95 20.16-14.54 22.97-6.09 1.85-9.38 4.67-10.78 10.3z" },
+		],
+	},
+	tiktok: { title: "TikTok", color: "currentColor", path: "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" },
+};
+
+// The coloured paths of a logo: one path in the brand colour, or the logo's
+// own parts when the mark has two colours. Each fill is for the current theme,
+// and a part can give its own dark colour. An inline SVG keeps currentColor, so
+// it follows the theme; an image cannot, so there a black mark (currentColor)
+// is black, or white in the dark theme.
+taxjar_integration.platform_logo_parts = function (logo, { inline = false } = {}) {
+	const dark = document.documentElement.getAttribute("data-theme") === "dark";
+	const parts = logo.parts || [{ color: logo.color, path: logo.path }];
+	return parts.map((part) => {
+		let fill = (dark && part.dark) || part.color;
+		if (fill === "currentColor" && !inline) fill = dark ? "#FFFFFF" : "#000000";
+		return { fill, path: part.path };
+	});
+};
+
+// Names an integration may send for the same platform.
+taxjar_integration.PLATFORM_ALIASES = {
+	"tiktok shop": "tiktok",
+	"amazon us": "amazon",
+	"shopify pos": "shopify",
+	"shop": "shopify",
+};
+
+taxjar_integration.platform_logo = function (platform) {
+	const key = String(platform || "").trim().toLowerCase();
+	const slug = taxjar_integration.PLATFORM_ALIASES[key] || key.replace(/[^a-z]/g, "");
+	return taxjar_integration.PLATFORM_LOGOS[slug] || null;
+};
+
+// ERPNext's own icon, shipped by the ERPNext app on every bench.
+taxjar_integration.ERPNEXT_LOGO_URL = "/assets/erpnext/images/erpnext-favicon.svg";
+
+// The platform as Frappe's avatar, square: the brand logo when known (as an
+// SVG data URI), the app's own logo for TaxJar, and otherwise the avatar's
+// own fallback, the platform's first letter.
+taxjar_integration.platform_avatar_html = function (platform) {
+	const name = String(platform || "").trim();
+	let image = "";
+	if (name.toLowerCase() === "taxjar") {
+		image = taxjar_integration.LOGO_URL;
+	} else {
+		const logo = taxjar_integration.platform_logo(name);
+		if (logo) {
+			const paths = taxjar_integration
+				.platform_logo_parts(logo)
+				.map(({ fill, path }) => `<path fill="${fill}" d="${path}"/>`)
+				.join("");
+			image =
+				"data:image/svg+xml;charset=utf-8," +
+				encodeURIComponent(
+					`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${logo.viewBox || "0 0 24 24"}">${paths}</svg>`
+				);
+		}
+	}
+	return frappe.ui.avatar.html({ image, label: name || "?", size: "xs", shape: "square" });
+};
+
+// The platform as a badge: its logo and name when the platform is known, a
+// plain blue badge otherwise.
+taxjar_integration.platform_badge_html = function (platform) {
+	// TaxJar itself: the app's own logo, the one beside "TaxJar Status".
+	const is_taxjar = String(platform || "").trim().toLowerCase() === "taxjar";
+	const logo = is_taxjar ? null : taxjar_integration.platform_logo(platform);
+	if (!logo && !is_taxjar) return frappe.ui.badge.html({ label: platform, theme: "blue" });
+	const mark = is_taxjar
+		? `<img src="${taxjar_integration.LOGO_URL}" alt="" width="14" height="14" style="flex: none;">`
+		: `<svg viewBox="${logo.viewBox || "0 0 24 24"}" width="14" height="14" role="img" aria-hidden="true" style="flex: none;">
+			${taxjar_integration
+				.platform_logo_parts(logo, { inline: true })
+				.map(({ fill, path }) => `<path fill="${fill}" d="${path}"></path>`)
+				.join("")}
+		</svg>`;
+	return `<span class="taxjar-platform-badge" style="display: inline-flex; align-items: center; gap: 6px;
+		padding: 2px 8px; border: 1px solid var(--border-color); border-radius: var(--radius-full, 999px);
+		font-size: var(--text-sm); font-weight: 500; line-height: 1.5;">
+		${mark}
+		<span>${frappe.utils.escape_html(platform)}</span>
+	</span>`;
 };

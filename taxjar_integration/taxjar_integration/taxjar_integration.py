@@ -20,6 +20,7 @@ from taxjar.response import TaxJarResponse
 from erpnext import get_region
 from erpnext.setup.utils import get_exchange_rate
 
+from taxjar_integration.taxjar_integration import external_tax
 from taxjar_integration.taxjar_integration.access import require_permission
 from taxjar_integration.telemetry import (
 	capture,
@@ -505,6 +506,10 @@ EXPORT_NO_TAX_REASON = "Sales taxes are not applicable on export transactions."
 EXCLUSION_LEGACY_UNCHECKED = "Submitted before upgrade, not yet checked"
 EXCLUSION_LEGACY_NOT_FOUND = "Not found in TaxJar, submitted before upgrade"
 
+# The integration that imported the sale says the marketplace, or the
+# channel's own TaxJar connection, files it. See external_tax.py.
+EXCLUSION_FILED_ELSEWHERE = "Calculated and Filed Elsewhere"
+
 # Drives the Select's options - see make_custom_fields, which re-runs on every
 # migrate, so the field and this list cannot drift apart.
 TRANSACTION_EXCLUSION_REASONS = (
@@ -514,6 +519,7 @@ TRANSACTION_EXCLUSION_REASONS = (
 	EXCLUSION_OUTSIDE_COVERAGE,
 	EXCLUSION_LEGACY_UNCHECKED,
 	EXCLUSION_LEGACY_NOT_FOUND,
+	EXCLUSION_FILED_ELSEWHERE,
 )
 
 # What the region code reads when nobody knows it. TaxJar accepts any non-blank
@@ -585,6 +591,16 @@ def enqueue_taxjar_sync(doc, method):
 		_publish_transaction_update(doc.name, "Excluded")
 		return
 
+	# Before the export check: this sale is never filed whatever its address,
+	# and an imported address often has no country to decide an export by.
+	if external_tax.get_tax_handling(doc).filed_elsewhere:
+		doc.db_set(
+			_sync_status_fields("Excluded", exclusion_reason=EXCLUSION_FILED_ELSEWHERE),
+			update_modified=False,
+		)
+		_publish_transaction_update(doc.name, "Excluded")
+		return
+
 	if _export_is_excluded(doc, scope):
 		# An export is excluded, not failed. The company has chosen to keep its
 		# exports out of TaxJar, and this sale is delivered outside the United
@@ -648,6 +664,11 @@ def enqueue_taxjar_sync(doc, method):
 def enqueue_taxjar_delete(doc, method):
 	"""on_cancel hook: enqueue background TaxJar transaction deletion."""
 	if not company_scope(doc.company).files:
+		return
+
+	# Never sent, so nothing to remove. TaxJar answers a delete with success
+	# even when it holds nothing, which would mark this sale Synced.
+	if external_tax.get_tax_handling(doc).filed_elsewhere:
 		return
 
 	# An export the company does not file was never sent, so there is nothing in
@@ -767,9 +788,54 @@ def resync_transaction(invoice_name: str):
 			title=_("Filing Is Off"),
 		)
 
+	if exclusion_reason == EXCLUSION_FILED_ELSEWHERE or frappe.db.get_value(
+		"Sales Invoice", invoice_name, external_tax.TAX_HANDLING_FIELD
+	) == external_tax.CALCULATED_AND_FILED_ELSEWHERE:
+		frappe.throw(
+			_("The sales tax on {0} was calculated and filed by {1}, so it is not sent to TaxJar.").format(
+				invoice_name,
+				frappe.db.get_value("Sales Invoice", invoice_name, external_tax.PLATFORM_FIELD)
+				or _(external_tax.UNNAMED_PLATFORM),
+			),
+			title=_("Filed Elsewhere"),
+		)
+
 	result = sync_transaction_to_taxjar(invoice_name)
 	capture("taxjar_transactions_resynced", source="form", count=1)
 	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def amend_with_address(invoice_name: str, address_name: str):
+	"""Cancel an imported invoice that has no address, and amend it with one.
+
+	A submitted invoice cannot take an address, so the fix is the standard
+	cancel and amend. The amended copy stays a draft: the user checks it and
+	submits it, and the submit files it to TaxJar.
+	"""
+	from frappe.contacts.doctype.address.address import get_address_display
+
+	doc = frappe.get_doc("Sales Invoice", invoice_name)
+	doc.check_permission("cancel")
+	if not (doc.docstatus == 1 and external_tax.get_tax_handling(doc).files_to_taxjar
+			and not doc.shipping_address_name and not doc.customer_address):
+		frappe.throw(
+			_("Only a submitted imported invoice with no address is amended with one."),
+			title=_("Address Not Needed"),
+		)
+	if address_name not in external_tax.customer_address_names(doc.customer):
+		frappe.throw(
+			_("{0} is not an active address of {1}.").format(address_name, doc.customer_name or doc.customer),
+			title=_("Wrong Address"),
+		)
+
+	doc.cancel()
+	amended = frappe.copy_doc(doc)
+	amended.amended_from = doc.name
+	amended.shipping_address_name = address_name
+	amended.shipping_address = get_address_display(address_name)
+	amended.insert()
+	return amended.name
 
 
 def sync_transaction_to_taxjar(invoice_name):
@@ -799,12 +865,23 @@ def sync_transaction_to_taxjar(invoice_name):
 			error=EXCLUSION_OUTSIDE_COVERAGE, context=ctx)
 		return
 
+	handling = external_tax.get_tax_handling(doc)
+	if handling.filed_elsewhere:
+		_set_sync_status(invoice_name, "Excluded", exclusion_reason=EXCLUSION_FILED_ELSEWHERE)
+		log_taxjar_call(action="create_transaction", status="skipped",
+			error=EXCLUSION_FILED_ELSEWHERE, context=ctx)
+		return
+
 	client = get_client(doc.company)
 	if not client:
 		_set_sync_status(
 			invoice_name, "Failed",
 			error=describe_missing_credential(doc.company), retryable=True, counted=False,
 		)
+		return
+
+	if handling.files_to_taxjar:
+		_sync_external_tax(doc, client, ctx)
 		return
 
 	# Matched by account_head, not description - the row's description is
@@ -893,10 +970,144 @@ def sync_transaction_to_taxjar(invoice_name):
 		_record_sync_failure(err, "create_transaction", tax_dict, ctx, invoice_name)
 
 
+@frappe.whitelist(methods=["POST"])
+def send_refund_now(invoice_name: str):
+	"""Send an imported refund that waits for its original, without waiting.
+
+	For a credit note whose original reached TaxJar another way, for example
+	filed by hand. TaxJar accepts a refund whose original it does not hold
+	(checked live). The refund files the returned share of the original's tax.
+	"""
+	require_permission("Sales Invoice", "write", doc=invoice_name)
+	doc = frappe.get_doc("Sales Invoice", invoice_name)
+	handling = external_tax.get_tax_handling(doc)
+	if not (doc.docstatus == 1 and doc.is_return and handling.files_to_taxjar
+			and doc.taxjar_sync_status == "Queued"):
+		frappe.throw(
+			_("Only a submitted imported credit note that waits for its original can be sent now."),
+			title=_("Nothing to Send"),
+		)
+	frappe.flags.taxjar_send_refund_now = True
+	try:
+		sync_transaction_to_taxjar(invoice_name)
+	finally:
+		frappe.flags.taxjar_send_refund_now = False
+	return frappe.db.get_value("Sales Invoice", invoice_name, "taxjar_sync_status")
+
+
+def _hold_filing(invoice_name, hold, ctx):
+	"""A filing that waits for a user: Failed with the action, and no retry.
+
+	Not counted and not retryable: the cron would send the same wrong data.
+	The Sync to TaxJar button tries again once the data is fixed.
+	"""
+	_set_sync_status(invoice_name, "Failed", error=hold.message, retryable=False, counted=False)
+	log_taxjar_call(action="create_transaction", status="skipped", error=hold.message, context=ctx)
+
+
+def _sync_external_tax(doc, client, ctx):
+	"""File a sale whose tax an integration calculated ("Calculated Elsewhere").
+
+	The tax rows are filed as the integration booked them, with three
+	corrections that keep the filing equal to the sale:
+
+	- a partial invoice files only its share of the order's tax (ERPNext copies
+	  the whole "Actual" row to every partial invoice);
+	- a refund files only the returned share of what its original filed;
+	- the line tax adds up to the order tax.
+
+	Data a user must fix holds the filing with an action. It never blocks the
+	submit, because the submit is the integration's background job.
+	"""
+	invoice_name = doc.name
+	company_config = get_company_config(doc.company)
+
+	try:
+		tax_dict = get_tax_data(doc)
+		if not tax_dict:
+			# get_tax_data() found an address but could not read a country,
+			# state or ZIP Code from it.
+			destination = external_tax.destination_address_name(doc)
+			raise (
+				external_tax.incomplete_address_hold(destination)
+				if destination
+				else external_tax.no_destination_hold(doc)
+			)
+
+		if doc.is_return:
+			original = external_tax.find_original_invoice(doc)
+			if not original:
+				raise external_tax.no_original_hold(doc)
+			status, reason = frappe.db.get_value(
+				"Sales Invoice", original, ["taxjar_sync_status", "taxjar_exclusion_reason"]
+			)
+			if status == "Excluded":
+				_set_sync_status(invoice_name, "Excluded", exclusion_reason=reason)
+				return
+			# A user can send it without waiting, when they know the original
+			# reached TaxJar another way (see send_refund_now). TaxJar accepts a
+			# refund whose original it does not hold.
+			if status != "Synced" and not frappe.flags.taxjar_send_refund_now:
+				_set_sync_status(invoice_name, "Queued", error=external_tax.waiting_message(original, status))
+				return
+			filed = external_tax.refund_tax_to_file(doc, original, company_config)
+			tax_dict["transaction_reference_id"] = original
+		else:
+			filed = external_tax.imported_tax_to_file(doc, company_config).amount
+	except external_tax.FilingHold as hold:
+		_hold_filing(invoice_name, hold, ctx)
+		return
+	except Exception as err:
+		_record_sync_failure(err, "create_transaction", {}, ctx, invoice_name)
+		return
+
+	usd_rate = _get_usd_exchange_rate(doc)
+	sales_tax = flt(filed * usd_rate, 2) if usd_rate else flt(filed, 2)
+	external_tax.spread_tax_over_lines(tax_dict["line_items"], sales_tax)
+
+	tax_dict["transaction_id"] = doc.name
+	tax_dict["transaction_date"] = external_tax.transaction_date(doc)
+	tax_dict["sales_tax"] = sales_tax
+	tax_dict["provider"] = TAXJAR_PROVIDER
+
+	if sales_tax:
+		# The seller collected this tax. A customer's own exemption takes
+		# precedence over the order's in TaxJar, except non_exempt, so the
+		# customer is left out and the order says non_exempt.
+		tax_dict["exemption_type"] = "non_exempt"
+		tax_dict.pop("customer_id", None)
+	else:
+		taxjar_customer_id = _get_taxjar_customer_id(doc)
+		if taxjar_customer_id:
+			tax_dict["customer_id"] = taxjar_customer_id
+		exemption_type, _source = _get_effective_exemption(doc)
+		if exemption_type:
+			tax_dict["exemption_type"] = _map_exemption_type(exemption_type)
+
+	action = "create_refund" if doc.is_return else "create_order"
+	try:
+		log_taxjar_call(action=action, status="request", payload=tax_dict, context=ctx)
+		if doc.is_return:
+			response = client.create_refund(tax_dict)
+		else:
+			response = client.create_order(tax_dict)
+		log_taxjar_call(action=action, status="success", payload=tax_dict, response=response, context=ctx)
+
+		frappe.db.set_value("Sales Invoice", invoice_name, "taxjar_filed_sales_tax", filed, update_modified=False)
+		_set_sync_status(invoice_name, "Synced")
+
+		if frappe.db.get_value("Sales Invoice", invoice_name, "docstatus") == 2:
+			delete_transaction_from_taxjar(invoice_name)
+	except Exception as err:
+		_record_sync_failure(err, "create_transaction", tax_dict, ctx, invoice_name)
+
+
 def delete_transaction_from_taxjar(invoice_name):
 	"""Background worker: delete order/refund from TaxJar for a cancelled Sales Invoice."""
 	doc = frappe.get_doc("Sales Invoice", invoice_name)
 	ctx = {"doctype": "Sales Invoice", "name": invoice_name, "company": doc.company}
+	if external_tax.get_tax_handling(doc).filed_elsewhere:
+		return
 	_pin_legacy_provider(doc)
 
 	client = get_client(doc.company)
@@ -1067,6 +1278,8 @@ def _set_sync_status(invoice_name, status, error=None, retryable=False, exclusio
 	frappe.db.set_value("Sales Invoice", invoice_name, fields, update_modified=False)
 	if status == "Synced":
 		capture_once("taxjar_first_invoice_synced", days_since_setup=days_since_setup())
+		# Imported refunds that waited for this invoice go now.
+		external_tax.enqueue_waiting_refunds(invoice_name)
 	frappe.publish_realtime(
 		"taxjar_invoice_sync_update",
 		{"taxjar_sync_status": status},
@@ -1192,26 +1405,50 @@ def get_tax_data(doc):
 	# an AttributeError naming neither the address nor the country.
 	from_country_code = (frappe.db.get_value("Country", from_address.country, "code", cache=True) or "").upper()
 
-	to_address = get_shipping_address_details(doc)
+	# An imported sale filed by this app: its rows are the integration's, and
+	# its address may be missing from the document (see external_tax).
+	imported = external_tax.get_tax_handling(doc).files_to_taxjar
+
+	if imported:
+		destination = external_tax.destination_address_name(doc)
+		if not destination:
+			raise external_tax.no_destination_hold(doc)
+		to_address = frappe.get_doc("Address", destination)
+	else:
+		to_address = get_shipping_address_details(doc)
 	to_shipping_state = to_address.get("state")
 	to_country_code = (frappe.db.get_value("Country", to_address.country, "code", cache=True) or "").upper()
 
 	_record_address_context(doc, from_address, to_address)
 
-	shipping = sum(
-		tax.tax_amount for tax in doc.taxes
-		if tax.account_head == company_config.shipping_account_head
-	)
-
 	line_items = [get_line_item_dict(item, doc.docstatus) for item in doc.items]
 
-	# Foreign Sales Taxes and Charges rows (design doc §4) - a handling fee,
-	# a manual "Loyalty Discount", etc - must be folded in before the
-	# currency-conversion loop below so they convert identically to real
-	# items.
-	foreign_rows = _classify_foreign_tax_rows(doc, company_config)
-	_apply_item_discounts(line_items, foreign_rows["item_discounts"])
-	line_items.extend(foreign_rows["synthetic_items"])
+	if imported:
+		# The integration's tax rows are the filed sales_tax, set by the caller.
+		# Each line's sales_tax is set there too, from the filed total.
+		rows = external_tax.classify_imported_rows(doc, company_config)
+		shipping = rows.shipping
+		for li in line_items:
+			li.pop("sales_tax", None)
+		# Negative rows are left out. On an imported sale they are the
+		# marketplace's fees to the seller (Amazon books its commission and
+		# fulfilment fees this way), not a discount to the customer, so they
+		# do not lower what the customer paid. A customer discount is on the
+		# item rates or in Additional Discount, which net_amount already holds.
+		line_items.extend(_build_synthetic_line_item(row) for row in rows.fees)
+	else:
+		shipping = sum(
+			tax.tax_amount for tax in doc.taxes
+			if tax.account_head == company_config.shipping_account_head
+		)
+
+		# Foreign Sales Taxes and Charges rows (design doc §4) - a handling fee,
+		# a manual "Loyalty Discount", etc - must be folded in before the
+		# currency-conversion loop below so they convert identically to real
+		# items.
+		foreign_rows = _classify_foreign_tax_rows(doc, company_config)
+		_apply_item_discounts(line_items, foreign_rows["item_discounts"])
+		line_items.extend(foreign_rows["synthetic_items"])
 
 	if from_shipping_state not in SUPPORTED_STATE_CODES:
 		from_shipping_state = get_state_code(from_address, "Company")
@@ -1279,6 +1516,11 @@ def get_tax_data(doc):
 		"plugin": "erpnext",
 		"line_items": line_items,
 	}
+
+	if imported:
+		# The customer and the exemption depend on the filed tax, which the
+		# caller works out. See _sync_external_tax.
+		return tax_dict
 
 	taxjar_customer_id = _get_taxjar_customer_id(doc)
 	if taxjar_customer_id:
@@ -1551,6 +1793,10 @@ def preview_foreign_tax_rows(doc_json: dict | str):
 	if not company_scope(company).calculates:
 		return {"foreign_rows": []}
 
+	# An imported sale's rows are the integration's tax, not charges to confirm.
+	if doc_data.get(external_tax.TAX_HANDLING_FIELD) in external_tax.TAX_HANDLING_VALUES:
+		return {"foreign_rows": []}
+
 	company_config = get_company_config(company)
 	if not company_config:
 		return {"foreign_rows": []}
@@ -1590,6 +1836,12 @@ def preview_foreign_tax_rows(doc_json: dict | str):
 
 
 def set_sales_tax(doc, method):
+	# First, before the scope check and before any branch that removes a row on
+	# the tax account: an integration calculated this sale's tax, and its rows
+	# stay exactly as it wrote them. No TaxJar call and no log row on each save.
+	if external_tax.skip_calculation_for_external_tax(doc):
+		return
+
 	_ctx = {"doctype": doc.doctype, "name": doc.name, "company": doc.company}
 
 	scope = company_scope(doc.company)
@@ -1932,6 +2184,12 @@ def validate_taxable_destination(doc, method=None):
 	if not scope.files:
 		return
 
+	# An imported sale never stops here. One filed elsewhere needs no address;
+	# one filed by this app finds its address when it is filed, and a missing
+	# one holds the filing with an action rather than failing the import job.
+	if external_tax.get_tax_handling(doc).external:
+		return
+
 	if not doc.get("shipping_address_name") and not doc.get("customer_address"):
 		capture("taxjar_document_blocked", reason="destination_required")
 		frappe.throw(
@@ -1948,6 +2206,10 @@ def validate_return_against(doc, method):
 	if not getattr(doc, "is_return", False):
 		return
 	if not company_scope(doc.company).files:
+		return
+	# Integrations make refunds without a reference. The filing finds the
+	# original itself, or holds with an action - it never blocks the import.
+	if external_tax.get_tax_handling(doc).external:
 		return
 	if not doc.return_against:
 		# Why first, then the route that gets it right: the reference is not an
@@ -2008,6 +2270,10 @@ def validate_return_original_synced(doc, method):
 	# An export the company keeps out of TaxJar is never sent, so its credit
 	# note has nothing to file against either.
 	if _export_is_excluded(doc, scope):
+		return
+	# An imported refund waits for its original instead (see
+	# sync_transaction_to_taxjar), so the integration's job is never stopped.
+	if external_tax.get_tax_handling(doc).external:
 		return
 	if frappe.db.get_value("Sales Invoice", doc.return_against, "taxjar_sync_status") == "Synced":
 		return
@@ -2614,6 +2880,8 @@ def get_taxjar_print_context(doc):
 		exemption_reason=_exemption_reason(doc),
 		military_reason=_military_reason(doc),
 		zero_tax_reason=_zero_tax_reason(doc, data),
+		# An imported sale: who calculated the tax, and which rows are tax.
+		**external_tax.print_context(doc),
 	)
 
 
@@ -2648,6 +2916,8 @@ def set_taxjar_breakdown_html(doc, method=None, print_settings=None):
 		doc.taxjar_breakdown_html = html
 	else:
 		doc.set_onload("_taxjar_breakdown_html", html)
+		if external_tax.has_tax_handling_field(doc):
+			doc.set_onload("taxjar_tax_handling", external_tax.onload_summary(doc))
 
 
 def check_for_nexus(doc, tax_dict):

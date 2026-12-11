@@ -103,4 +103,19 @@ describe("what the dialog shows for each row", () => {
 
 		expect(headers).toEqual(["Ledger", "Amount", "Type", "Impact"]);
 	});
+
+	it("puts the imported-tax alert above the first line, with the strip's text and docs link", () => {
+		const frm = make_frm({ doc: { __onload: { taxjar_tax_handling: { looks_imported: true } } } });
+		open_dialog(frm);
+
+		const $html = $("<div>").html(dialog_html(dialogs[0], "foreign_rows_table"));
+		const $alert = $html.children().first();
+		expect($alert.hasClass("taxjar-unmarked-import")).toBe(true);
+		expect($alert.find(".es-alert__title").text()).toBe("Tax Handling");
+		expect($alert.find(".es-alert__description").text()).toBe(
+			"This transaction looks imported from an external integration that did not set its Tax Handling, which leads to double taxation. Please go through the documentation to fix this. Refer Docs →"
+		);
+		expect($alert.find(".es-alert__description a").attr("href")).toBe(taxjar.UNMARKED_IMPORT_DOCS_URL);
+		expect($alert.next().text()).toContain("Additional rows have been added");
+	});
 });
