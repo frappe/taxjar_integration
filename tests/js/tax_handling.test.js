@@ -158,7 +158,7 @@ describe("the safety net", () => {
 		);
 		const $link = frm.layout.message.find(".form-message a");
 		expect($link.attr("href")).toBe(
-			"https://regional.frappe.io/usa/sales-tax/imported-sales#an-imported-sale-that-is-not-marked"
+			"https://regional.frappe.io/usa/marketplace-sales/tax-computation#unmarked-imported-sales"
 		);
 		expect($link.attr("target")).toBe("_blank");
 		expect(frm.layout.message.find(".form-message").hasClass("orange")).toBe(true);
@@ -204,11 +204,11 @@ describe("the TaxJar tab", () => {
 	});
 
 	it("lets the avatar show the first letter of a platform with no logo", () => {
-		const frm = imported(CE, { doctype: "Sales Order", doc: { taxjar_tax_handling_platform: "Unicommerce" } });
+		const frm = imported(CE, { doctype: "Sales Order", doc: { taxjar_tax_handling_platform: "Shiprocket" } });
 		taxjar.render_status_cards(frm);
 		const $avatar = card(frm).find(".taxjar-handling-half").first().find(".es-avatar");
 		expect($avatar.find("img").length).toBe(0);
-		expect($avatar.text()).toBe("U");
+		expect($avatar.text()).toBe("S");
 	});
 
 	it("explains itself through Frappe's icon button and its tooltip", () => {
@@ -512,9 +512,37 @@ describe("the platform logo", () => {
 		expect(taxjar.platform_badge_html("Shopify")).toContain("<svg");
 		expect(taxjar.platform_badge_html("Shopify")).toContain('fill="#7AB55C"');
 		expect(taxjar.platform_badge_html("TikTok Shop")).toContain('fill="currentColor"');
-		expect(taxjar.platform_badge_html("Unicommerce")).not.toContain("<svg");
+		expect(taxjar.platform_badge_html("Unicommerce")).toContain('viewBox="5 -52 188 188"');
+		expect(taxjar.platform_badge_html("Unicommerce")).toContain('fill="#7EB636"');
+		expect(taxjar.platform_badge_html("Shiprocket")).not.toContain("<svg");
 		// TaxJar uses the app's own logo, the one in the sidebar.
 		expect(taxjar.platform_badge_html("TaxJar")).toContain(`<img src="${taxjar.LOGO_URL}"`);
 		expect(taxjar.platform_badge_html("<b>X</b>")).not.toContain("<b>X</b>");
+	});
+
+	it("draws the Amazon a in squid ink, or white in the dark theme, with the orange smile", () => {
+		const fills = () =>
+			taxjar.platform_logo_parts(taxjar.platform_logo("Amazon")).map((part) => part.fill);
+		const root = document.documentElement;
+		try {
+			root.setAttribute("data-theme", "light");
+			expect(fills()).toEqual(["#161D26", "#FF6200"]);
+			root.setAttribute("data-theme", "dark");
+			expect(fills()).toEqual(["#FFFFFF", "#FF6200"]);
+		} finally {
+			root.removeAttribute("data-theme");
+		}
+	});
+
+	it("draws a black mark in black, or white in the dark theme, in the avatar image", () => {
+		const avatar = () => decodeURIComponent(taxjar.platform_avatar_html("TikTok Shop"));
+		const root = document.documentElement;
+		try {
+			expect(avatar()).toContain('fill="#000000"');
+			root.setAttribute("data-theme", "dark");
+			expect(avatar()).toContain('fill="#FFFFFF"');
+		} finally {
+			root.removeAttribute("data-theme");
+		}
 	});
 });
