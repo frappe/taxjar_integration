@@ -19,7 +19,6 @@
 ## Sales Tax
 
 - [Tax Computation](https://regional.frappe.io/usa/sales-tax/sales-tax/tax-computation.md): When TaxJar calculates the tax, the data that it uses, why a document can have no tax, and what happens when a quotation becomes an order and an invoice.
-- [Verify Tax Applicability](https://regional.frappe.io/usa/sales-tax/sales-tax/verify-tax-applicability.md): Read the TaxJar tab and the TaxJar Tax Breakdown of a document to see why TaxJar charged the tax, which address set the rate, and the tax for each jurisdiction.
 - [Additional Charges & Discounts](https://regional.frappe.io/usa/sales-tax/sales-tax/additional-charges-and-discounts.md): Enter shipping in the shipping row, see how TaxJar treats other fees and negative rows, and use Additional Discount for a discount on the whole document.
 - [Print Format](https://regional.frappe.io/usa/sales-tax/sales-tax/print-format.md): Print quotations, sales orders, delivery notes, invoices, credit notes and debit notes in the US Sales Tax formats, with the tax for each jurisdiction, or build your own format.
 
@@ -43,6 +42,12 @@
 
 - [Period Close & Filing](https://regional.frappe.io/usa/sales-tax/tax-return-filing/period-close-and-filing.md): Before each filing deadline, check on the Transaction Sync page that every invoice of the period is in TaxJar, then review the return in TaxJar.
 
+## Marketplace Sales
+
+- [Tax Computation](https://regional.frappe.io/usa/sales-tax/marketplace-sales/tax-computation.md): How the app keeps the tax of a Shopify, Amazon or other imported sale: Tax Handling, edits, items from two systems, and the sales with no Tax Handling.
+- [Transaction Sync](https://regional.frappe.io/usa/sales-tax/marketplace-sales/transaction-sync.md): What the app sends to TaxJar for a Shopify, Amazon or other imported sale, why a sync of an imported sale fails, and how its credit notes sync to TaxJar.
+- [Build an Integration](https://regional.frappe.io/usa/sales-tax/marketplace-sales/build-an-integration.md): The contract for an app that imports sales into ERPNext: set Tax Handling on the first document, book tax on a Tax account, and the TaxJar app keeps the tax.
+
 ## Troubleshoot
 
 - [Missing Sales Tax](https://regional.frappe.io/usa/sales-tax/troubleshoot/missing-sales-tax.md): Find why a quotation, sales order or sales invoice has no sales tax from TaxJar, with the cause and the fix for each answer on the TaxJar tab.
@@ -56,3 +61,7 @@
 - [Upgrade from Version 15](https://regional.frappe.io/usa/sales-tax/reference/upgrade-from-version-15.md): What the upgrade from TaxJar version 15 changes, the setup steps after the upgrade, and how to check which older invoices TaxJar already holds.
 - [Usage Data & Feedback](https://regional.frappe.io/usa/sales-tax/reference/usage-data-and-feedback.md): The usage data that the TaxJar Integration sends to Frappe, the data that it never sends, how to turn usage data off, and when the feedback card shows.
 - [Glossary](https://regional.frappe.io/usa/sales-tax/reference/glossary.md): Short definitions of the sales tax and TaxJar terms in these docs, from AutoFile and nexus to exemption, product tax category, sync and Sandbox mode.
+
+## For Coding Agents
+
+- [AGENTS.md](https://github.com/frappe/taxjar_integration/blob/version-16/AGENTS.md): how the app works, the public contract for other apps, the rules for an app that imports marketplace sales, and how to change the app.

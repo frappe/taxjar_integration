@@ -47,6 +47,7 @@ Each format becomes the default print format of its document, and **US Company L
 | **Addresses** | **Ship From**, **Bill To** and **Ship To**, with the company Tax ID and the customer Tax ID. |
 | **Items** | The item description below the item name, when it is different from the name. On a delivery note, **Batch / Serial No.** and **Warehouse** columns, when a line has them. |
 | **Tax Analysis** | The tax for each jurisdiction, and the tax status line, for example "Destination-based tax for {ship-to}". With no tax, it shows "Taxes are not applicable". |
+| **Imported Tax** | On a sale with tax from another app, the imported tax is the tax line, with "Sales tax calculated by {platform}", or "Sales tax calculated and collected by {platform}" when the platform files the tax. |
 | **Totals** | A **Discount** row above **Grand Total**, for a cash or non-trade discount. A trade discount shows in the item **Discount** column. **In Words** shows below **Grand Total**. |
 | **Terms and Conditions** | Below the totals, when the document has terms. |
 | **Received By** | On a delivery note, lines for **Received By**, **Signature** and **Date**, for the customer to sign. |

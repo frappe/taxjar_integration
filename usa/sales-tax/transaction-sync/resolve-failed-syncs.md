@@ -19,6 +19,8 @@ The rows change to **Queued**, then to **Synced**.
 ::: tip Temporary errors fix themselves
 An error that ends with "Automatic retry is scheduled." is temporary. The app tries again every 15 minutes, up to five times.
 :::
+== Imported Sales
+A sale imported from another app fails when data is missing. Refer to [Marketplace Transaction Sync](https://regional.frappe.io/usa/sales-tax/marketplace-sales/transaction-sync#failed-syncs) for each message and its fix.
 == Excluded
 **Resync** sends only failed transactions. To send an **Excluded** invoice:
 
