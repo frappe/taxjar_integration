@@ -50,8 +50,12 @@ jobs:
         with:
           node-version: 24
 
+      # DOCS_REPO_BRANCH: links to files of the repository open them on this
+      # branch. See docs/.vitepress/repoLinks.ts.
       - name: Build the docs
         working-directory: docs
+        env:
+          DOCS_REPO_BRANCH: version-16
         run: |
           npm ci --no-audit --no-fund
           python3 scripts/lint.py

@@ -3,6 +3,7 @@ import { tabsMarkdownPlugin } from 'vitepress-plugin-tabs'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { markChanges } from './changes'
 import { imageLoading } from './images'
+import { repoLinks } from './repoLinks'
 import { base, indexable, pageHead, siteUrl, writeDiscoveryFiles } from './seo'
 
 // Cloudflare Web Analytics. It records each page change of the site by itself.
@@ -141,6 +142,8 @@ export default withMermaid(defineConfig({
 			md.use(markChanges)
 			// Each image gets its size, and a rule for when it loads.
 			md.use(imageLoading)
+			// repo:<file> links open the file on GitHub, on the branch of this build.
+			md.use(repoLinks)
 		},
 	},
 	head: [
