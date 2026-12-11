@@ -3699,7 +3699,7 @@ taxjar_integration.confirm_imported_items_changed = function (frm) {
 
 // The docs section that explains an imported sale with no Tax Handling.
 taxjar_integration.UNMARKED_IMPORT_DOCS_URL =
-	"https://regional.frappe.io/usa/marketplace-sales/tax-computation#unmarked-imported-sales";
+	"https://regional.frappe.io/usa/sales-tax/marketplace-sales/tax-computation#unmarked-imported-sales";
 
 // The strip and the extra-charges dialog say the same thing.
 taxjar_integration.unmarked_import_text = () =>
