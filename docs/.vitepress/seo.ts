@@ -120,6 +120,16 @@ export function writeDiscoveryFiles(siteConfig: SiteConfig, sidebar: SidebarGrou
 		}
 		index.push('')
 	}
+	// Files for coding agents, served as they are from public/agents.
+	const agentFile = 'agents/build-an-integration.md'
+	if (fs.existsSync(path.join(srcDir, 'public', agentFile))) {
+		index.push(
+			'## For Coding Agents',
+			'',
+			`- [Build an Integration](${siteUrl ? absolute(agentFile) : agentFile}): the rules, a full example and the checks for an app that imports marketplace sales into ERPNext with the TaxJar app installed.`,
+			'',
+		)
+	}
 	fs.writeFileSync(path.join(outDir, 'llms.txt'), index.join('\n'))
 	fs.writeFileSync(path.join(outDir, 'llms-full.txt'), full.join('\n'))
 }

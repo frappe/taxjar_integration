@@ -48,10 +48,8 @@ const sidebar = [
 		text: 'Sales Tax',
 		items: [
 			{ text: 'Tax Computation', link: '/sales-tax/tax-computation' },
-			{ text: 'Verify Tax Applicability', link: '/sales-tax/verify-tax-applicability' },
 			{ text: 'Additional Charges & Discounts', link: '/sales-tax/additional-charges-and-discounts' },
 			{ text: 'Print Format', link: '/sales-tax/print-format' },
-			{ text: 'Imported Sales & Marketplaces', link: '/sales-tax/imported-sales' },
 		],
 	},
 	{
@@ -83,6 +81,14 @@ const sidebar = [
 		],
 	},
 	{
+		text: 'Marketplace Sales',
+		items: [
+			{ text: 'Tax Computation', link: '/marketplace-sales/tax-computation' },
+			{ text: 'Transaction Sync', link: '/marketplace-sales/transaction-sync' },
+			{ text: 'Build an Integration', link: '/marketplace-sales/build-an-integration' },
+		],
+	},
+	{
 		text: 'Troubleshoot',
 		items: [
 			{ text: 'Missing Sales Tax', link: '/troubleshoot/missing-sales-tax' },
@@ -97,7 +103,6 @@ const sidebar = [
 			{ text: 'Scheduled Jobs', link: '/reference/scheduled-jobs' },
 			{ text: 'TaxJar Pages & Settings', link: '/reference/taxjar-pages-and-settings' },
 			{ text: 'Upgrade from Version 15', link: '/reference/upgrade-from-version-15' },
-			{ text: 'Build an Integration', link: '/reference/build-an-integration' },
 			{ text: 'Usage Data & Feedback', link: '/reference/usage-data-and-feedback' },
 			{ text: 'Glossary', link: '/reference/glossary' },
 		],

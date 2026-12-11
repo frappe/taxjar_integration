@@ -58,6 +58,8 @@ The credit note does not name its original invoice. Make it from the original in
 ::: warning {customer} has no submitted invoice.
 The customer has no invoice to credit. Submit an invoice for the customer first.
 :::
+== Imported Sales
+A credit note of a sale imported from another app waits for its original invoice. Refer to [Marketplace Transaction Sync](/marketplace-sales/transaction-sync#credit-notes).
 == Exports
 If the company sends domestic sales only, an export invoice is **Excluded**. You can make a credit note for it. The credit note is also **Excluded**, and nothing goes to TaxJar.
 ::::
