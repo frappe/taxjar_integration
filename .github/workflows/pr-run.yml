@@ -269,7 +269,8 @@ jobs:
       # search engines must not index it. See docs/.vitepress/seo.ts.
       # DOCS_DIFF_BASE: the build marks what the pull request changed, and
       # DOCS_LIVE_URL is the link from a changed page to the live page. See
-      # docs/.vitepress/changes.ts.
+      # docs/.vitepress/changes.ts. DOCS_REPO_BRANCH: links to files of the
+      # repository open them on the base branch. See docs/.vitepress/repoLinks.ts.
       - name: Build the docs
         working-directory: docs
         env:
@@ -277,6 +278,7 @@ jobs:
           DOCS_INDEX: 'false'
           DOCS_DIFF_BASE: refs/remotes/base/${{ needs.plan.outputs.base_ref }}
           DOCS_LIVE_URL: ${{ env.DOCS_URL }}
+          DOCS_REPO_BRANCH: ${{ needs.plan.outputs.base_ref }}
         run: |
           npm ci --no-audit --no-fund
           python3 scripts/lint.py
