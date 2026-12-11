@@ -272,7 +272,7 @@ An order without the value shows an orange strip on the form: "This transaction 
 | Path | What it holds |
 |---|---|
 | `taxjar_integration/hooks.py` | Doc events, scheduler, desk JS, install and uninstall hooks |
-| `taxjar_integration/install.py`, `uninstall.py`, `app_toggle.py` | Custom fields, workspace, letter head; their removal; the disable and enable hooks |
+| `taxjar_integration/install.py`, `uninstall.py` | Custom fields, workspace, letter head, and their removal |
 | `taxjar_integration/taxjar_integration/taxjar_integration.py` | The core: tax calculation, sync, addresses, customers |
 | `taxjar_integration/taxjar_integration/external_tax.py` | Tax Handling: sales whose tax an integration calculated |
 | `taxjar_integration/taxjar_integration/derived_tax.py` | Tax on lines made from Sales Order lines, without a TaxJar call |
@@ -294,7 +294,9 @@ Python tests are next to the code, in `test_*.py` files.
 
 ### Branches
 
-- `develop` is the main branch. Open pull requests against `develop`.
+- `develop` is the main branch, for Frappe and ERPNext version 17 (in development). Open pull requests against `develop`.
+- `version-16` is for Frappe 16.50.0 and ERPNext 16.52.0 or later. `pyproject.toml` on each branch has the exact range.
+- This file is on both branches. Do not add to it a fact that is true on one branch only.
 - A change that version 16 also needs gets the label `backport-version-16`. When the pull request merges, a second pull request opens against `version-16` with the same commits.
 - The public docs come from `version-16`, so a docs change also needs the label.
 
