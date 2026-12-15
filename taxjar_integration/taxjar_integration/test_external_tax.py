@@ -547,3 +547,66 @@ class TestAmendWithAddress(UnitTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				self._call(doc, handling=handling)
 			doc.cancel.assert_not_called()
+
+
+class TestLooksImported(UnitTestCase):
+	"""The signs behind the orange strip of a sale with no Tax Handling."""
+
+	def _linked(self, doctype, link, order="SO-1", has_field=True, is_amazon=True):
+		doc = _Doc(doctype=doctype, items=[frappe._dict({link: order}), frappe._dict({link: order})])
+		fields = [external_tax.AMAZON_ORDER_FIELD] if has_field else ["customer"]
+		with (
+			patch("frappe.get_meta", return_value=_Meta(fields)),
+			patch("frappe.db.exists", return_value="SO-1" if is_amazon else None) as exists,
+		):
+			return external_tax.looks_imported(doc), exists
+
+	def test_the_tax_category_and_the_tax_rows_are_signs(self):
+		row = frappe._dict(dont_recompute_tax=1)
+		self.assertTrue(
+			external_tax.looks_imported(
+				_Doc(doctype="Sales Order", tax_category=external_tax.IMPORTED_TAX_CATEGORY)
+			)
+		)
+		self.assertTrue(external_tax.looks_imported(_Doc(doctype="Sales Order", taxes=[row])))
+
+	def test_an_amazon_order_looks_imported_by_its_order_id(self):
+		self.assertTrue(
+			external_tax.looks_imported(_Doc(doctype="Sales Order", amazon_order_id="111-0000001-0000001"))
+		)
+
+	def test_the_documents_of_an_amazon_order_look_imported(self):
+		for doctype, link in (("Delivery Note", "against_sales_order"), ("Sales Invoice", "sales_order")):
+			with self.subTest(doctype=doctype):
+				result, exists = self._linked(doctype, link)
+				self.assertTrue(result)
+				self.assertEqual(exists.call_args.args[1]["name"], ["in", ["SO-1"]])
+
+	def test_a_native_sale_does_not_look_imported(self):
+		native_row = frappe._dict(dont_recompute_tax=0)
+		for doctype in ("Quotation", "Sales Order"):
+			with self.subTest(doctype=doctype):
+				self.assertFalse(external_tax.looks_imported(_Doc(doctype=doctype, taxes=[native_row])))
+		self.assertFalse(self._linked("Sales Invoice", "sales_order", is_amazon=False)[0])
+
+	def test_no_query_without_the_field_or_without_an_order(self):
+		for kwargs in ({"has_field": False}, {"order": None}):
+			with self.subTest(**kwargs):
+				result, exists = self._linked("Sales Invoice", "sales_order", **kwargs)
+				self.assertFalse(result)
+				exists.assert_not_called()
+
+	def test_the_form_gets_the_double_tax_of_an_amazon_order(self):
+		doc = _Doc(
+			doctype="Sales Order",
+			amazon_order_id="111-0000001-0000001",
+			taxes=[
+				_tax("Amazon Tax - FI", 8.88, name="t1", description="Tax for MUG-1"),
+				_tax("Amazon Commission - FI", -15, name="t2", description="Commission for MUG-1"),
+				_tax(TAX_HEAD, 8.33, name="t3", description=tj.TAXJAR_ROW_DESCRIPTION),
+			],
+		)
+		with patch(f"{TJ}.get_company_config", return_value=CONFIG):
+			summary = external_tax.onload_summary(doc)
+		self.assertTrue(summary["looks_imported"])
+		self.assertEqual(summary["double_tax"], {"taxjar": 8.33, "imported": 8.88})
