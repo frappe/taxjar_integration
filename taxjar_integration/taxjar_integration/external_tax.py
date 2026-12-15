@@ -796,12 +796,32 @@ def get_tax_handling_summary(doctype: str, name: str):
 
 IMPORTED_TAX_CATEGORY = "Ecommerce Integrations - Ignore"
 
+# The Amazon importer of ecommerce_integrations sets neither that tax category
+# nor dont_recompute_tax. It writes this custom field, on the Sales Order only.
+AMAZON_ORDER_FIELD = "amazon_order_id"
+
 
 def looks_imported(doc) -> bool:
 	"""A hint, never a rule: signs that an integration made this document."""
 	if doc.get("tax_category") == IMPORTED_TAX_CATEGORY:
 		return True
-	return any(cint(row.get("dont_recompute_tax")) for row in (doc.get("taxes") or []))
+	if any(cint(row.get("dont_recompute_tax")) for row in (doc.get("taxes") or [])):
+		return True
+	return _is_amazon_sale(doc)
+
+
+def _is_amazon_sale(doc) -> bool:
+	"""Whether this is an Amazon order, or a document that bills or delivers one."""
+	if doc.doctype == "Sales Order":
+		return bool(doc.get(AMAZON_ORDER_FIELD))
+
+	link = {"Delivery Note": "against_sales_order", "Sales Invoice": "sales_order"}.get(doc.doctype)
+	if not link or not frappe.get_meta("Sales Order").has_field(AMAZON_ORDER_FIELD):
+		return False
+	orders = sorted({item.get(link) for item in (doc.get("items") or []) if item.get(link)})
+	if not orders:
+		return False
+	return bool(frappe.db.exists("Sales Order", {"name": ["in", orders], AMAZON_ORDER_FIELD: ["is", "set"]}))
 
 
 def _imported_tax_row_names(doc):
