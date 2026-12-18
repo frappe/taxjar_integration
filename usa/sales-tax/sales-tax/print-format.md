@@ -9,7 +9,7 @@ The app adds four print formats with the TaxJar tax details:
 | Quotation | **US Sales Tax Quotation** |
 | Sales Order | **US Sales Tax Sales Order** |
 | Delivery Note | **US Sales Tax Delivery Note** |
-| Sales Invoice, credit note and debit note | **US Sales Tax (Invoice, DN, CN)** |
+| Sales Invoice, credit note and debit note | **US Sales Tax (Invoice DN CN)** |
 
 Each format becomes the default print format of its document, and **US Company Letter Head** the default letter head, when none is set.
 
@@ -32,11 +32,11 @@ Each format becomes the default print format of its document, and **US Company L
 == Return Receipt
 ![A returned Delivery Note printed as a Return Receipt in the US Sales Tax Delivery Note format with Return Against, the negative quantity, the negative tax for each jurisdiction and the Received By lines](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-return-receipt.webp)
 == Sales Invoice
-![A Sales Invoice printed in the US Sales Tax (Invoice, DN, CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-invoice-bullets.webp)
+![A Sales Invoice printed in the US Sales Tax (Invoice DN CN) format with the Tax Analysis table, the totals, In Words and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-invoice-bullets.webp)
 == Credit Note
-![A Credit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales Invoice Ref., the negative amounts, the negative tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-credit-note-terms.webp)
+![A Credit Note printed in the US Sales Tax (Invoice DN CN) format with the Sales Invoice Ref., the negative amounts, the negative tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-credit-note-terms.webp)
 == Debit Note
-![A Debit Note printed in the US Sales Tax (Invoice, DN, CN) format with the Sales Invoice Ref., the extra amount, its tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-debit-note-terms.webp)
+![A Debit Note printed in the US Sales Tax (Invoice DN CN) format with the Sales Invoice Ref., the extra amount, its tax for each jurisdiction and the Terms and Conditions as a list](https://regional.frappe.io/usa/sales-tax/images/print-us-sales-tax-debit-note-terms.webp)
 :::
 
 | Part | Shows |

@@ -116,7 +116,7 @@ When you install the app, it adds these items:
 - The **TaxJar** app on the ERPNext apps screen, with a banner that opens TaxJar Setup.
 - TaxJar fields on items, addresses, quotations, sales orders and sales invoices.
 - The product tax categories from TaxJar, about 800 codes.
-- The print format **US Sales Tax (Invoice, DN, CN)**. Refer to [Print Format](https://regional.frappe.io/usa/sales-tax/sales-tax/print-format).
+- The print format **US Sales Tax (Invoice DN CN)**. Refer to [Print Format](https://regional.frappe.io/usa/sales-tax/sales-tax/print-format).
 
 The app does not calculate tax until you connect a company in TaxJar Setup.
 

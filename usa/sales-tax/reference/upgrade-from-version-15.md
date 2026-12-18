@@ -12,7 +12,7 @@ Do these steps only if your site used TaxJar with ERPNext version 15. A new site
 | **Exempt Sale** | **Exempt From Sales Tax** set on a quotation, sales order or sales invoice | **Is transaction exempt from sales tax?** set, with the reason **Other**. |
 | **Nexus** | Rows with no company | <Badge type="danger" text="Deleted" /> TaxJar Setup gets the nexus again for each company. |
 | **Older Invoices** | Submitted before the upgrade | <Badge type="info" text="Excluded" /> with the reason "Submitted before upgrade, not yet checked". |
-| **Print Format** | **US Sales Tax Invoice** | Renamed to **US Sales Tax (Invoice, DN, CN)**. |
+| **Print Format** | **US Sales Tax Invoice** | Renamed to **US Sales Tax (Invoice DN CN)**. |
 
 ::: info
 The upgrade does not change a record that already has an exemption of the new version.
