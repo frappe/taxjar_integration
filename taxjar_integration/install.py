@@ -344,7 +344,7 @@ def keep_guided_setup_alert(doc, method):
 
 # The app's own Sales Invoice print format. It prints an invoice, a debit note
 # and a credit note.
-PRINT_FORMAT = "US Sales Tax (Invoice, DN, CN)"
+PRINT_FORMAT = "US Sales Tax (Invoice DN CN)"
 
 # The app's print format for each doctype. The Quotation, Sales Order and
 # Delivery Note formats include the Sales Invoice template.

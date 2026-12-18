@@ -2285,7 +2285,7 @@ class TestGetLineItemDict(UnitTestCase):
 
 
 class TestPrintFormatLineFigures(UnitTestCase):
-	"""The US Sales Tax (Invoice, DN, CN) format's own Rate and Discount columns.
+	"""The US Sales Tax (Invoice DN CN) format's own Rate and Discount columns.
 
 	A standard print format keeps its HTML in the app file, so this reads that
 	file, pulls out the three expressions the item row sets, and renders them.
@@ -2306,7 +2306,7 @@ class TestPrintFormatLineFigures(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as f:
 			html = f.read()
@@ -7223,7 +7223,7 @@ class TestSyncStatusRealtimeJS(UnitTestCase):
 		import os
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..", "print_format",
-			"us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as f:
 			self.assertIn('_("Nexus not configured for {0}")', f.read())
@@ -13787,7 +13787,7 @@ class TestTaxjarPrintContext(UnitTestCase):
 
 		base = os.path.dirname(__file__)
 		with open(os.path.normpath(os.path.join(
-			base, "..", "..", "print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			base, "..", "..", "print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))) as f:
 			header = f.read().split("#}")[0]
 		with open(os.path.normpath(os.path.join(base, "..", "..", "..", "hooks.py"))) as f:
@@ -13804,7 +13804,7 @@ class TestTaxjarPrintContext(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as f:
 			html = f.read()
@@ -13822,7 +13822,7 @@ class TestTaxjarPrintContext(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as f:
 			html = f.read()
@@ -13892,7 +13892,7 @@ class TestTaxjarPrintContext(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as f:
 			html = f.read()
@@ -23020,14 +23020,14 @@ class TestItemTaxFieldNames(UnitTestCase):
 
 	def test_print_format_does_not_read_the_old_field(self):
 		"""Failure mode 2. A site-level Print Format query cannot see this one:
-		US Sales Tax (Invoice, DN, CN) format is a standard format, so its HTML lives in the app
+		US Sales Tax (Invoice DN CN) format is a standard format, so its HTML lives in the app
 		file rather than in the html column. The format no longer prints
 		per-item taxability, so it reads neither name."""
 		import os
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as f:
 			html = f.read()
@@ -25131,7 +25131,7 @@ class TestNexusPageIsReadOnlyForATaxJarUser(UnitTestCase):
 
 
 class TestTaxBreakdownAlwaysPrints(UnitTestCase):
-	"""The US Sales Tax (Invoice, DN, CN) format prints its jurisdiction table with no setting.
+	"""The US Sales Tax (Invoice DN CN) format prints its jurisdiction table with no setting.
 
 	It used to read "Show Detailed TaxJar Tax Breakdown" from Print Settings.
 	The table is the reason the format exists, so it now always prints when
@@ -25149,7 +25149,7 @@ class TestTaxBreakdownAlwaysPrints(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as handle:
 			return handle.read()
@@ -25232,7 +25232,7 @@ class TestRemoveTaxBreakdownPrintSetting(UnitTestCase):
 
 
 class TestChargeRowsPrintTheirDescriptionOnly(UnitTestCase):
-	"""An extra charge in the US Sales Tax (Invoice, DN, CN) format totals prints one line.
+	"""An extra charge in the US Sales Tax (Invoice DN CN) format totals prints one line.
 
 	It used to print the ledger under the description as well. ERPNext fills a
 	charge's description with the account name, so the two lines said the same
@@ -25247,7 +25247,7 @@ class TestChargeRowsPrintTheirDescriptionOnly(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as handle:
 			return handle.read()
@@ -25299,7 +25299,7 @@ class TestCashDiscountPrintsAboveGrandTotal(UnitTestCase):
 
 		path = os.path.normpath(os.path.join(
 			os.path.dirname(__file__), "..", "..",
-			"print_format", "us_sales_tax_(invoice,_dn,_cn)", "us_sales_tax_(invoice,_dn,_cn).html",
+			"print_format", "us_sales_tax_(invoice_dn_cn)", "us_sales_tax_(invoice_dn_cn).html",
 		))
 		with open(path) as handle:
 			return handle.read()
@@ -25675,10 +25675,14 @@ class TestDefaultPrintFormat(UnitTestCase):
 		self.assertIn("taxjar_integration.patches.rename_us_sales_tax_print_format", pre)
 		self.assertIn("taxjar_integration.patches.set_default_print_format", post)
 
-	def _rename(self, old_exists, new_exists):
+	def _rename(self, old_exists, new_exists, comma_exists=False):
 		from taxjar_integration.patches import rename_us_sales_tax_print_format as patch_module
 
-		names = {"US Sales Tax Invoice": old_exists, "US Sales Tax (Invoice, DN, CN)": new_exists}
+		names = {
+			"US Sales Tax Invoice": old_exists,
+			"US Sales Tax (Invoice, DN, CN)": comma_exists,
+			"US Sales Tax (Invoice DN CN)": new_exists,
+		}
 		with patch.object(patch_module.frappe.db, "exists", side_effect=lambda dt, name: names[name]), \
 		     patch.object(patch_module.frappe, "rename_doc") as rename_doc, \
 		     patch.object(patch_module.frappe, "delete_doc") as delete_doc:
@@ -25688,7 +25692,7 @@ class TestDefaultPrintFormat(UnitTestCase):
 	def test_the_old_format_is_renamed(self):
 		rename_doc, delete_doc = self._rename(old_exists=True, new_exists=False)
 		rename_doc.assert_called_once_with(
-			"Print Format", "US Sales Tax Invoice", "US Sales Tax (Invoice, DN, CN)", force=True
+			"Print Format", "US Sales Tax Invoice", "US Sales Tax (Invoice DN CN)", force=True
 		)
 		delete_doc.assert_not_called()
 
@@ -25698,6 +25702,24 @@ class TestDefaultPrintFormat(UnitTestCase):
 		delete_doc.assert_called_once_with(
 			"Print Format", "US Sales Tax Invoice", ignore_missing=True, force=True
 		)
+
+	def test_the_name_with_commas_is_renamed(self):
+		"""A comma in the folder name makes the wheel's RECORD file invalid for uv."""
+		rename_doc, delete_doc = self._rename(old_exists=False, new_exists=False, comma_exists=True)
+		rename_doc.assert_called_once_with(
+			"Print Format", "US Sales Tax (Invoice, DN, CN)", "US Sales Tax (Invoice DN CN)", force=True
+		)
+		delete_doc.assert_not_called()
+
+	def test_no_app_file_path_has_a_comma(self):
+		"""uv refuses a wheel whose RECORD file has a path with a comma."""
+		import os
+
+		root = frappe.get_app_path("taxjar_integration")
+		paths = [
+			os.path.join(d, f) for d, _, files in os.walk(root) if "__pycache__" not in d for f in files
+		]
+		self.assertEqual([p for p in paths if "," in os.path.relpath(p, root)], [])
 
 	def test_a_site_without_the_old_format_is_left_alone(self):
 		rename_doc, delete_doc = self._rename(old_exists=False, new_exists=True)
