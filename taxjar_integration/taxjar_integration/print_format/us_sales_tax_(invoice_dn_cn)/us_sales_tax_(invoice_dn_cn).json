@@ -18,7 +18,7 @@
 	"modified": "2026-10-13 00:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "TaxJar Integration",
-	"name": "US Sales Tax (Invoice, DN, CN)",
+	"name": "US Sales Tax (Invoice DN CN)",
 	"owner": "Administrator",
 	"page_number": "Hide",
 	"pdf_generator": "chrome",

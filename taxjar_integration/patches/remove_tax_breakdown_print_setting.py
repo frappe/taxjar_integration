@@ -6,7 +6,7 @@ _FIELDNAME = "taxjar_show_tax_breakdown"
 def execute():
 	"""Remove "Show Detailed TaxJar Tax Breakdown" from Print Settings.
 
-	The US Sales Tax (Invoice, DN, CN) print format now always prints its
+	The US Sales Tax (Invoice DN CN) print format now always prints its
 	jurisdiction table when TaxJar charged tax, so nothing reads the field.
 	make_custom_fields() no longer creates it, but after_migrate never deletes
 	a field it stops listing, so an upgraded site would keep a checkbox that
