@@ -114,20 +114,32 @@ GUIDED_SETUP_ALERT_HTML = """
 # it `root_element` (the shadow root) as its only local. `frappe` itself is a
 # window global, so frappe.xcall reaches it from in here.
 #
+# The desk boot carries the setup flag (boot.extend_bootinfo), so the right state
+# shows when the block draws, with no wait for a server call (issue #50). The
+# script still calls get_setup_status(), because the setup can finish after the
+# desk loaded; the answer sets the state in both directions.
+#
 # get_setup_status() is used rather than get_setup_state(): this runs for every
 # user who opens the workspace, and get_setup_state() guards on read permission
-# for TaxJar Settings, which most of them do not have. A failure leaves the
-# pending state showing, which is the state that links somewhere useful anyway.
+# for TaxJar Settings, which most of them do not have. A failure keeps the state
+# from the boot, or the pending state, which links somewhere useful anyway.
 GUIDED_SETUP_ALERT_SCRIPT = """
+function show(setup_complete) {
+	var pending = root_element.querySelector('[data-taxjar-state="pending"]');
+	var done = root_element.querySelector('[data-taxjar-state="done"]');
+	if (!pending || !done) return;
+	pending.style.display = setup_complete ? "none" : "flex";
+	done.style.display = setup_complete ? "flex" : "none";
+}
+
+if (frappe.boot && frappe.boot.taxjar_setup_complete) show(true);
 frappe
 	.xcall("taxjar_integration.taxjar_integration.page.taxjar_setup.taxjar_setup.get_setup_status")
 	.then(function (status) {
-		if (!status || !status.setup_complete) return;
-		var pending = root_element.querySelector('[data-taxjar-state="pending"]');
-		var done = root_element.querySelector('[data-taxjar-state="done"]');
-		if (!pending || !done) return;
-		pending.style.display = "none";
-		done.style.display = "flex";
+		if (!status) return;
+		var setup_complete = Boolean(status.setup_complete);
+		if (frappe.boot) frappe.boot.taxjar_setup_complete = setup_complete;
+		show(setup_complete);
 	})
 	.catch(function () {});
 """.strip()
