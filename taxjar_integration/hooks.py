@@ -32,6 +32,9 @@ required_apps = ["erpnext"]
 app_include_css = "taxjar_integration.bundle.css"
 app_include_js = "taxjar_integration.bundle.js"
 
+# The desk boot carries the guided-setup flag for the workspace banner.
+extend_bootinfo = "taxjar_integration.boot.extend_bootinfo"
+
 # include js, css files in header of web template
 # web_include_css = "/assets/taxjar_integration/css/taxjar_integration.css"
 # web_include_js = "/assets/taxjar_integration/js/taxjar_integration.js"

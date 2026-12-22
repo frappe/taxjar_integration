@@ -17260,6 +17260,29 @@ class TestGuidedSetupEditFlowJS(UnitTestCase):
 		self.assertIn("root_element", script)
 		self.assertIn("setup_complete", script)
 
+	def test_workspace_banner_script_starts_from_the_boot_flag(self):
+		"""The banner shows the state from the desk boot before the server call
+		comes back, so a set-up site does not show the blue state first (#50)."""
+		from taxjar_integration import install
+		script = install.GUIDED_SETUP_ALERT_SCRIPT
+		self.assertIn("frappe.boot.taxjar_setup_complete", script)
+		self.assertLess(script.index("frappe.boot.taxjar_setup_complete"), script.index(".xcall("))
+
+	def test_boot_carries_the_setup_flag(self):
+		from taxjar_integration.boot import extend_bootinfo
+		for flag in (0, 1):
+			bootinfo = frappe._dict()
+			with patch("frappe.db.get_single_value", return_value=flag):
+				extend_bootinfo(bootinfo)
+			self.assertIs(bootinfo.taxjar_setup_complete, bool(flag))
+
+	def test_boot_skips_the_flag_for_guest(self):
+		from taxjar_integration.boot import extend_bootinfo
+		bootinfo = frappe._dict()
+		with patch("frappe.session", frappe._dict(user="Guest")):
+			extend_bootinfo(bootinfo)
+		self.assertNotIn("taxjar_setup_complete", bootinfo)
+
 # ── Phase 2: guided setup JS — native controls per step ─────────────────────
 
 
